@@ -24,10 +24,21 @@ func expectPanic(t *testing.T) {
 }
 
 
+// openStamps opens a stamp file and closes it after the test, so Windows can
+// remove it when the test file name is reused.
+func openStamps(t *testing.T, p string) *os.File {
+	f, err := OpenOutputFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
 // todo: use a memory buffer https://stackoverflow.com/questions/40316052/in-memory-file-for-testing
 
 func TestFirstStamp(t *testing.T) {
-	last := identifyLastStamp("/dev/null")
+	last := identifyLastStamp(os.DevNull)
 	if determineNextStamp(last) != "in" {
 		t.Errorf("first state must be \"in\"")
 	}
@@ -35,7 +46,7 @@ func TestFirstStamp(t *testing.T) {
 
 func TestSecondStamp(t *testing.T) {
 	sFile := glue.TestStampFile()
-	out, _ = OpenOutputFile(sFile)
+	out = openStamps(t, sFile)
 	writeStamp(out, time.Now(), "")
 	writeStamp(out, time.Now(), "")
 	if identifyLastStamp(sFile) != "out" {
@@ -45,28 +56,28 @@ func TestSecondStamp(t *testing.T) {
 
 func TestOutOfSequenceA(t *testing.T) {
 	defer expectPanic(t)
-	out, _ = OpenOutputFile(glue.TestStampFile())
+	out = openStamps(t, glue.TestStampFile())
 	writeStamp(out, time.Now(), "in")
 	writeStamp(out, time.Now(), "in")
 }
 
 func TestOutOfSequenceB(t *testing.T) {
 	defer expectPanic(t)
-	out, _ = OpenOutputFile("/tmp/ttrack")
+	out = openStamps(t, glue.TestStampFile())
 	writeStamp(out, time.Now(), "out")
 	writeStamp(out, time.Now(), "out")
 }
 
 func TestInvalidMark(t *testing.T) {
 	defer expectPanic(t)
-	out, _ = OpenOutputFile(glue.TestStampFile())
+	out = openStamps(t, glue.TestStampFile())
 	writeStamp(out, time.Now(), "typo")
 }
 
 
 func TestSupportUtasOut(t *testing.T) {
 	glue.WipeTestFiles()
-	out, _ = OpenOutputFile(glue.TestStampFile())
+	out = openStamps(t, glue.TestStampFile())
 	writeStamp(out, time.Now(), "inn")
 	s := writeStamp(out, time.Now(), "ut")
 	if ! strings.Contains(s, "out") {
@@ -77,7 +88,7 @@ func TestSupportUtasOut(t *testing.T) {
 var ew = bytes.NewBuffer(nil)
 
 func TestHalfHour(t *testing.T) {
-	out, _ = OpenOutputFile(glue.TestStampFile())
+	out = openStamps(t, glue.TestStampFile())
 	twelve := time.Date(2020, 5, 5, 12, 0, 0, 0, time.UTC)
 	writeStamp(out, twelve, "in")
 	writeStamp(out, twelve.Add(time.Minute*30), "out")

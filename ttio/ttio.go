@@ -154,7 +154,8 @@ func monthPath(folder string, t time.Time) string {
 // write to an existing file. Ask to create a new file
 func OpenOutputFile(fPath string) (*os.File, error) {
 
-	isTest := strings.HasPrefix(path.Base(os.Args[0]), "___Test")
+	exe := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
+	isTest := strings.HasPrefix(exe, "___Test") || strings.HasSuffix(exe, ".test")
 	isInteractive := os.Getenv("tt_yes") == ""
 
 	if isInteractive && ! isTest {
@@ -421,6 +422,7 @@ func identifyLastStamp(path string) string {
 	if len(path) > 0 {
 		out, err = os.Open(path)
 		Die(err)
+		defer out.Close()
 	}
 	stat, _ := os.Stat(path)
 	o := make([]byte, stat.Size())
