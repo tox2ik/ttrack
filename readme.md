@@ -92,6 +92,31 @@ You may edit the log file and describe what you did.
     2019-12-13  0.00: describe activity...
 
 
+### Interactive view and notes
+
+`tt tui` (or `tt i`) lists this month's sessions. It needs a console: in MSYS2
+mintty use ConPTY (`MSYS=enable_pcon`) or `winpty tt i`.
+
+| key             | does                                                   |
+|-----------------|--------------------------------------------------------|
+| `enter`         | stamp in or out now                                    |
+| `a`             | stamp at a typed time (`08:40`, `2025-12-03 08:40`)    |
+| `l`, `n`        | note what the selected session was for (esc cancels)   |
+| `j`/`k`, arrows | move (`g`/`G` first/last)                              |
+| `d`, `w`        | mark for deletion (toggle), write the deletions        |
+| `s`             | swap in/out of a session on screen (not written)       |
+| `v`             | cycle sessions, hours per day, records                 |
+| `i`, alt+enter  | show the session in the status area                    |
+| `c`             | show/hide the status area                              |
+| `q`, ctrl+c     | quit (asks once when deletions are not written)        |
+
+A note is one line appended to the log next to the records file, keyed by
+the session's in-stamp; the newest line for a session wins. `tt list` shows
+the notes too.
+
+    $ cat ~/ttrack/dec.log
+    1764925200 2025-12-05 09:00-10:30 (1.50h) sprint planning
+
 ### Count / per day
 
     $ tt count
@@ -138,4 +163,4 @@ Time parsing in handled by `date -d` from GNU Coreutils unless specified as `yyy
 ## Console Ui toolkits
 
 - https://appliedgo.net/tui/
-- https://github.com/jroimartin/gocui
+- https://github.com/charmbracelet/bubbletea (used; replaced gocui/termbox)
