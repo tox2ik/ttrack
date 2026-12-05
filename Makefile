@@ -1,6 +1,8 @@
 .PHONY: tt
 .ONESHELL: tt test_mains test
 PREFIX := ~
+# dashed options (-n, --date) on Windows too, see go-flags forceposix
+export GOFLAGS := -tags=forceposix
 
 TRUN := go test
 

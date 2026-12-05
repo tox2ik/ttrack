@@ -12,13 +12,37 @@ import (
 	"genja.org/ttrack/ttio"
 )
 
+// newParser builds the option parser. Build with -tags forceposix so the
+// options are -n/--dry on Windows too, instead of go-flags' /n and /dry.
+func newParser(args *Arguments) *flags.Parser {
+	p := flags.NewParser(args, flags.HelpFlag|flags.PassDoubleDash)
+	p.Name = "tt"
+	p.Usage = "[OPTIONS] [COMMAND] [DATE-TIME] [RECORDS-FILE]\n\n" + commandsHelp()
+	return p
+}
+
+func commandsHelp() string {
+	var b strings.Builder
+	b.WriteString("Commands:\n")
+	for _, c := range Commands {
+		aliases := ""
+		if len(c.Aliases) > 0 {
+			aliases = "(" + strings.Join(c.Aliases, ", ") + ")"
+		}
+		fmt.Fprintf(&b, "  %-6s %-12s %s\n", c.Name, aliases, c.Description)
+	}
+	b.WriteString("\n  Without a command, tt stamps in or out at the current time.")
+	return b.String()
+}
+
 func ParseArgs(argv []string) Arguments {
 
 	args := Arguments{}
-	rest, err := flags.ParseArgs(&args, argv)
+	p := newParser(&args)
+	rest, err := p.ParseArgs(argv)
 	ferr, ok := err.(*flags.Error)
 	if ok && ferr.Type == flags.ErrHelp {
-		additionalHelp()
+		printHelp(p)
 		os.Exit(0)
 	} else
 	if err != nil {
@@ -79,19 +103,23 @@ func interpArgs(argv []string, arg *Arguments) {
 }
 
 func dieHelp() {
-	_, _ = flags.ParseArgs(&Arguments{}, []string{"--help"})
-	additionalHelp()
+	printHelp(newParser(&Arguments{}))
 	os.Exit(0)
+}
+
+func printHelp(p *flags.Parser) {
+	p.WriteHelp(os.Stdout)
+	additionalHelp()
 }
 
 func additionalHelp() {
 	fmt.Printf(`
-The flags also have shortcuts as indicated by the aliases in paranthesis.
-This means you can use 'tt log' or 'tt sum' instaed of 'tt -l' and 'tt -s'.
+Commands are bare words, the aliases in parentheses work as well,
+e.g. 'tt log' or 'tt s'. Only the options take dashes.
 
-cover:
-- today
-- yest|yesterday
-- gnu-date
+DATE-TIME (positional or with --date) understands:
+- hh:mm[:ss] and yyyy-mm-dd hh:mm:ss
+- today, yest|yesterday
+- anything else GNU 'date -d' accepts
 `)
 }

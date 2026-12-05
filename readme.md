@@ -31,10 +31,37 @@ A cli utility for tracking time.
 
 Synopsis:
 
-`tt [in|out] [date-time specification]`
-`tt [mark|count|sum|log]`
+    tt [OPTIONS] [COMMAND] [DATE-TIME] [RECORDS-FILE]
 
-All parameters are optional.
+All parameters are optional. Without a command, tt stamps in or out at the current time.
+
+Commands are bare words, never prefixed with dashes. The aliases work as well:
+
+| command | aliases     | does                      |
+|---------|-------------|---------------------------|
+| `in`    |             | sign in                   |
+| `out`   |             | sign out                  |
+| `mark`  |             | sign out and back in      |
+| `log`   | `l`         | describe last time stamp  |
+| `count` | `c`         | count stamps              |
+| `sum`   | `s`, `cc`   | count average per day     |
+| `list`  | `ls`, `t`   | list stamps and days      |
+| `dump`  | `d`, `ll`, `l1` | dump records file     |
+| `edit`  | `e`         | edit with external editor |
+| `tui`   | `ui`, `i`   | start interactive editor  |
+| `help`  | `h`         | show the help             |
+
+Options take Unix-style dashes on every OS, Windows included:
+
+| option              | does                                   |
+|---------------------|----------------------------------------|
+| `-n`, `--dry`       | dry run, do not write anything         |
+| `-a`, `--date=TIME` | time to record (same as a positional DATE-TIME) |
+| `-h`, `--help`      | show the help                          |
+
+The former flag forms of the commands (`-l`, `--log`, `-s`, `--sum`, `-r in`, ...) are gone.
+Build with `make tt`: the Makefile sets `GOFLAGS=-tags=forceposix`, without which
+go-flags uses `/n` and `/date:value` on Windows.
 
 
 ### Typical log in / log out flow:

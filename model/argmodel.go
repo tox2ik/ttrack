@@ -5,20 +5,46 @@ import (
 	"time"
 )
 
+// Arguments holds the parsed command line. Only DoDry and InStamp are
+// options (-n/--dry, -a/--date); the command fields are set from bare words
+// by SetFlagFromAlias and carry no-flag so go-flags does not expose them.
 type Arguments struct {
-	DoDry         bool   `short:"n" long:"dry"     description:"Dry run"`
-	DoDump        bool   `short:"d" long:"dump"    description:"Dump records file        (dump)"`
-	DoEdit        bool   `short:"e" long:"edit"    description:"Edit with external editor (edit, e)"`
-	DoInteractive bool   `short:"i" long:"tui"     description:"Start interactive editor (tui, i)"`
-	DoCount       bool   `short:"c" long:"count"   description:"Count stamps             (count, c)"`
-	DoSumPerDay   bool   `short:"s" long:"sum"     description:"Count average per day    (sum, s, cc)"`
-	DoLog         bool   `short:"l" long:"log"     description:"Describe last time stamp (log)"`
-	DoList        bool   `short:"t" long:"list"    description:"List stamps and days     (list)"`
-	DoMark        bool   `short:"m" long:"mark"    description:"Sign out and back in     (mark)"`
-	Mark          string `short:"r" long:"record"  description:"Sign in or out           (in, out)" choice:"in" choice:"out"`
-	InStamp       string `short:"a" long:"date"    description:"Time to record           («argument»)"`
-	Stamp         time.Time
-	OutPath       string
+	DoDry         bool      `short:"n" long:"dry"  description:"Dry run, do not write anything"`
+	InStamp       string    `short:"a" long:"date" description:"Time to record" value-name:"DATE-TIME"`
+	DoDump        bool      `no-flag:"true"`
+	DoEdit        bool      `no-flag:"true"`
+	DoInteractive bool      `no-flag:"true"`
+	DoCount       bool      `no-flag:"true"`
+	DoSumPerDay   bool      `no-flag:"true"`
+	DoLog         bool      `no-flag:"true"`
+	DoList        bool      `no-flag:"true"`
+	DoMark        bool      `no-flag:"true"`
+	Mark          string    `no-flag:"true"`
+	Stamp         time.Time `no-flag:"true"`
+	OutPath       string    `no-flag:"true"`
+}
+
+// Command describes a bare-word command for the help output.
+type Command struct {
+	Name        string
+	Aliases     []string
+	Description string
+}
+
+// Commands lists the bare-word commands understood by SetFlagFromAlias
+// (plus help), in help order.
+var Commands = []Command{
+	{"in", nil, "Sign in"},
+	{"out", nil, "Sign out"},
+	{"mark", nil, "Sign out and back in"},
+	{"log", []string{"l"}, "Describe last time stamp"},
+	{"count", []string{"c"}, "Count stamps"},
+	{"sum", []string{"s", "cc"}, "Count average per day"},
+	{"list", []string{"ls", "t"}, "List stamps and days"},
+	{"dump", []string{"d", "ll", "l1"}, "Dump records file"},
+	{"edit", []string{"e"}, "Edit with external editor"},
+	{"tui", []string{"ui", "i"}, "Start interactive editor"},
+	{"help", []string{"h"}, "Show this help"},
 }
 
 func (a *Arguments) SetFlagFromAlias(head string) bool {

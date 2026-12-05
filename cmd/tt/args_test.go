@@ -54,10 +54,10 @@ func TestParseArgs_Date(t *testing.T) {
 
 	for _, is := range samples {
 		shouldBe := time.Date(is.y, is.m, is.d, is.h, is.i, is.s, 0, n.Location())
-		args := ParseArgs([]string{"-d", is.T})
+		args := ParseArgs([]string{"--date", is.T})
 		failed := gatherFailed(args, shouldBe)
 		if len(failed) > 0 {
-			t.Errorf("parse -d {%s} failed for fields: %s\n\t=> %q", is.T, failed, args.Stamp)
+			t.Errorf("parse --date {%s} failed for fields: %s\n\t=> %q", is.T, failed, args.Stamp)
 		}
 	}
 }
