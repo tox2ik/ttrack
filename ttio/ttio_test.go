@@ -3,6 +3,7 @@ package ttio
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"genja.org/ttrack/glue"
+	"genja.org/ttrack/model"
 )
 
 var out *os.File
@@ -83,6 +85,24 @@ func TestHalfHour(t *testing.T) {
 	_, tuples, err := ParseRecordsFile(out, ew)
 	assert.Empty(t, err)
 	assert.Equal(t, 1800, tuples.Seconds(), "30 min should be 1800 Seconds")
+}
+
+func TestOpenCreatesMissingFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not", "yet", "ttrack")
+	t.Setenv("TIMETRACK_DIR", dir)
+
+	f, err := Open(model.Arguments{Stamp: time.Now()})
+	if err != nil {
+		t.Fatalf("open month file: %v", err)
+	}
+	defer f.Close()
+
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("folder %s not created: %v", dir, err)
+	}
+	if want := monthPath(dir, time.Now()); f.Name() != want {
+		t.Errorf("month file %s, want %s", f.Name(), want)
+	}
 }
 
 func TestUnseekable(t *testing.T) {

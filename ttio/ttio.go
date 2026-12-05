@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,12 @@ import (
 )
 
 func ParseRecords(args Arguments, ew io.Writer) ([]Record, Tuples, error) {
-	return ParseRecordsFile(Open(args), ew)
+	file, err := Open(args)
+	if err != nil {
+		return nil, Tuples{Items: make([]Tuple, 0)}, err
+	}
+	defer file.Close()
+	return ParseRecordsFile(file, ew)
 }
 
 func ParseRecordsFile(file *os.File, ew io.Writer) ([]Record, Tuples, error) {
@@ -96,40 +102,53 @@ func ParseRecord(line string) Record {
 	return Record{}
 }
 
-// Open a file with records
-func Open(args Arguments) *os.File {
+// Open a file with records. The error names the records file.
+func Open(args Arguments) (*os.File, error) {
 	var out *os.File
-	if len(args.OutPath) > 0 {
-		out, _ = OpenOutputFile(args.OutPath)
+	var err error
+	recPath := args.OutPath
+	if len(recPath) > 0 {
+		out, err = OpenOutputFile(recPath)
 	} else {
-		out, _ = OpenCurrentMonthOutputFile(args.Stamp)
+		recPath = monthPath(storageFolder(""), args.Stamp)
+		out, err = OpenCurrentMonthOutputFile(args.Stamp)
 	}
-	return out
+	if err != nil {
+		return nil, fmt.Errorf("cannot open records file %s: %w", recPath, err)
+	}
+	return out, nil
 }
 
-func createStorageFolder(ttdir string) (string, error) {
-	var home = os.Getenv("HOME")
-	var direnv = os.Getenv("TIMETRACK_DIR")
-
-	if len(ttdir) == 0 {
-		if len(direnv) >= 1 {
-			ttdir = direnv
-		} else if len(home) > 0 {
-			ttdir = fmt.Sprintf("%s/ttrack", home)
-		} else if len(ttdir)+len(home) == 0 {
-			ttdir = "/tmp/ttrack"
-		}
+// storageFolder picks the records folder: ttdir, TIMETRACK_DIR, HOME (or
+// USERPROFILE)/ttrack, or the temp dir.
+func storageFolder(ttdir string) string {
+	if len(ttdir) > 0 {
+		return ttdir
 	}
-	_, err := os.Stat(ttdir)
-	if err != nil && os.IsNotExist(err) {
-		return "", err
-	} else {
-		if nil != os.MkdirAll(ttdir, 0775) {
-			fmt.Println("Failed to create dir: " + ttdir)
-			os.Exit(1)
-		}
+	if direnv := os.Getenv("TIMETRACK_DIR"); len(direnv) > 0 {
+		return direnv
+	}
+	home := os.Getenv("HOME")
+	if len(home) == 0 {
+		home, _ = os.UserHomeDir()
+	}
+	if len(home) > 0 {
+		return filepath.Join(home, "ttrack")
+	}
+	return filepath.Join(os.TempDir(), "ttrack")
+}
+
+// createStorageFolder returns the records folder, creating it when missing.
+func createStorageFolder(ttdir string) (string, error) {
+	ttdir = storageFolder(ttdir)
+	if err := os.MkdirAll(ttdir, 0775); err != nil {
+		return ttdir, err
 	}
 	return ttdir, nil
+}
+
+func monthPath(folder string, t time.Time) string {
+	return filepath.Join(folder, strings.ToLower(t.Format("Jan")))
 }
 
 // write to an existing file. Ask to create a new file
@@ -158,19 +177,24 @@ func OpenOutputFile(fPath string) (*os.File, error) {
 }
 
 func OpenCurrentMonthOutputFile(t time.Time) (*os.File, error) {
-	storageFolder, err := createStorageFolder("")
-	if len(storageFolder) > 0 {
-		monthPath := fmt.Sprintf("%s/%s", storageFolder, strings.ToLower(t.Format("Jan")))
-		var out, err = os.OpenFile(monthPath, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0755)
-		return out, err
+	folder, err := createStorageFolder("")
+	if err != nil {
+		return nil, err
 	}
-	return &os.File{}, err
+	return os.OpenFile(monthPath(folder, t), os.O_RDWR|os.O_APPEND|os.O_CREATE, 0755)
 }
 
-func AppendLog(args Arguments, ew io.Writer) {
-	_, tuples, _ := ParseRecords(args, ew)
+func AppendLog(args Arguments, ew io.Writer) error {
+	_, tuples, err := ParseRecords(args, ew)
+	if err != nil {
+		return err
+	}
 
-	records := Open(args)
+	records, err := Open(args)
+	if err != nil {
+		return err
+	}
+	records.Close()
 	logPath := path.Join(path.Dir(records.Name()), path.Base(records.Name())) + ".log"
 
 	logFile, _ := OpenOutputFile(logPath)
@@ -185,7 +209,7 @@ func AppendLog(args Arguments, ew io.Writer) {
 	fmt.Fprintf(ew, "%s\n", logPath)
 	_ = RunEditor(logPath)
 	_ = exec.Command("reset").Run()
-
+	return nil
 }
 
 func fileAsArray(file *os.File) []string {
@@ -197,19 +221,25 @@ func fileAsArray(file *os.File) []string {
 	return lines
 }
 
-func AddStamp(args Arguments, w io.Writer) string {
-	stampsFile := Open(args)
+func AddStamp(args Arguments, w io.Writer) (string, error) {
+	stampsFile, err := Open(args)
+	if err != nil {
+		return "", err
+	}
 	if args.DoDry {
 		Die(fmt.Errorf("add dry not implemented"))
 	}
 	stampLine := writeStamp(stampsFile, args.Stamp, args.Mark)
 	stampsFile.Close()
 	fmt.Fprintf(w, "%s -> %s\n", stampLine, stampsFile.Name())
-	return stampLine
+	return stampLine, nil
 }
 
-func MarkSession(args Arguments, ew io.Writer) {
-	stampsFile := Open(args)
+func MarkSession(args Arguments, ew io.Writer) error {
+	stampsFile, err := Open(args)
+	if err != nil {
+		return err
+	}
 	if args.DoDry {
 		Die(fmt.Errorf("mark dry not implemented"))
 	}
@@ -217,8 +247,9 @@ func MarkSession(args Arguments, ew io.Writer) {
 	writeStamp(stampsFile, args.Stamp, "in")
 	stampsFile.Close()
 	if args.DoLog {
-		AppendLog(args, ew)
+		return AppendLog(args, ew)
 	}
+	return nil
 }
 
 func writeStamp(out *os.File, stamp time.Time, mark string) string {
@@ -242,8 +273,11 @@ func writeStamp(out *os.File, stamp time.Time, mark string) string {
 	return stampLine
 }
 
-func RemoveFileRecord(args Arguments, rm Record) {
-	stampsFile := Open(args)
+func RemoveFileRecord(args Arguments, rm Record) error {
+	stampsFile, err := Open(args)
+	if err != nil {
+		return err
+	}
 	scanner := bufio.NewScanner(stampsFile)
 	j := -1
 	i := 0
@@ -261,6 +295,7 @@ func RemoveFileRecord(args Arguments, rm Record) {
 		Die(err)
 
 	}
+	return nil
 }
 
 func removeLines(fn string, start, n int) (err error) {

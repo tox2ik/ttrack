@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"genja.org/ttrack/glue"
 	. "genja.org/ttrack/model"
 	"genja.org/ttrack/ttio"
 	"genja.org/ttrack/tui"
@@ -15,8 +14,10 @@ import (
 
 func main() {
 	args := ParseArgs(os.Args[1:])
-	err := mainAct(args, os.Stdout)
-	glue.Die(err)
+	if err := mainAct(args, os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "tt: %v\n", err)
+		os.Exit(1)
+	}
 }
 
 var ew = os.Stderr
@@ -37,7 +38,11 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 			return
 		}
 		if args.DoDump {
-			f := ttio.Open(args)
+			var f *os.File
+			if f, err = ttio.Open(args); err != nil {
+				return
+			}
+			f.Close()
 			var bb []byte
 			bb, err = os.ReadFile(f.Name())
 			_,_ = ow.Write(bb)
@@ -62,12 +67,17 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 	}
 	{
 		if args.DoMark {
-			ttio.MarkSession(args, ew)
+			if err = ttio.MarkSession(args, ew); err != nil {
+				return
+			}
 		}
 
 		if args.DoAddStamp() {
-
-			if strings.Contains(ttio.AddStamp(args, os.Stderr), "out:") {
+			var stampLine string
+			if stampLine, err = ttio.AddStamp(args, os.Stderr); err != nil {
+				return
+			}
+			if strings.Contains(stampLine, "out:") {
 				_, tuples, _ := ttio.ParseRecords(args, ew)
 				fmt.Println(tuples.Last().FormatDur())
 			}
@@ -79,7 +89,11 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 
 		if args.DoEdit {
 			out := []byte{}
-			stampsFile := ttio.Open(args)
+			var stampsFile *os.File
+			if stampsFile, err = ttio.Open(args); err != nil {
+				return
+			}
+			stampsFile.Close()
 			edComm := ""
 			edArg := []string{}
 
@@ -111,7 +125,9 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 
 
 	if args.DoLog {
-		ttio.AppendLog(args, ew)
+		if err = ttio.AppendLog(args, ew); err != nil {
+			return
+		}
 	}
 	return err
 

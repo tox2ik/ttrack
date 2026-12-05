@@ -74,7 +74,9 @@ func ctrlL(*gocui.Gui, *gocui.View) error {
 }
 
 func logStamp(gui *gocui.Gui, view *gocui.View) error {
-	ttio.AppendLog(ui.Args, guiEw(gui))
+	if err := ttio.AppendLog(ui.Args, guiEw(gui)); err != nil {
+		fmt.Fprintf(guiEw(gui), "tt: %v\n", err)
+	}
 	return nil
 }
 
@@ -119,7 +121,9 @@ func parseInput(gui *gocui.Gui, view *gocui.View) error {
 
 			v.Clear()
 			ui.Args.Stamp = t
-			ttio.AddStamp(ui.Args, guiEw(gui))
+			if _, err := ttio.AddStamp(ui.Args, guiEw(gui)); err != nil {
+				fmt.Fprintf(guiEw(gui), "tt: %v\n", err)
+			}
 			ui.Args.ResetTime()
 			initState(ui.Args, gui, guiEw(gui))
 			redraw(gui)
@@ -130,10 +134,12 @@ func parseInput(gui *gocui.Gui, view *gocui.View) error {
 }
 
 func addStamp(gui *gocui.Gui, view *gocui.View) (err error) {
-	ttio.AddStamp(ui.Args, guiEw(gui))
+	if _, err := ttio.AddStamp(ui.Args, guiEw(gui)); err != nil {
+		fmt.Fprintf(guiEw(gui), "tt: %v\n", err)
+	}
 	initState(ui.Args, gui, guiEw(gui))
 	redraw(gui)
-	return
+	return nil
 }
 
 
