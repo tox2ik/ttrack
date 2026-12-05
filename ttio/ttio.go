@@ -228,7 +228,8 @@ func AddStamp(args Arguments, w io.Writer) (string, error) {
 		return "", err
 	}
 	if args.DoDry {
-		Die(fmt.Errorf("add dry not implemented"))
+		stampsFile.Close()
+		return "", fmt.Errorf("add dry not implemented")
 	}
 	stampLine := writeStamp(stampsFile, args.Stamp, args.Mark)
 	stampsFile.Close()

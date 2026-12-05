@@ -1,0 +1,404 @@
+package tui
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"genja.org/ttrack/model"
+	"genja.org/ttrack/ttio"
+)
+
+// month is the month every test works in.
+var month = time.Date(2025, 12, 5, 12, 0, 0, 0, time.Local)
+
+type fixture struct {
+	t   *testing.T
+	dir string
+	m   *Model
+}
+
+// setup writes the given sessions ("09:00-10:30" on day 1..n of month) to
+// a records file in a temp TIMETRACK_DIR and opens the TUI model on it.
+func setup(t *testing.T, sessions ...string) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("TIMETRACK_DIR", dir)
+	var b strings.Builder
+	for i, s := range sessions {
+		in, out, _ := strings.Cut(s, "-")
+		b.WriteString(recLine("in", at(i+1, in)))
+		if out != "" {
+			b.WriteString(recLine("out", at(i+1, out)))
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dec"), []byte(b.String()), 0644); err != nil {
+		t.Fatal(err)
+	}
+	m := New(model.Arguments{Stamp: month})
+	clock := time.Date(2025, 12, 5, 8, 0, 0, 0, time.Local)
+	m.now = func() time.Time { clock = clock.Add(30 * time.Minute); return clock }
+	return &fixture{t: t, dir: dir, m: m}
+}
+
+func at(day int, hhmm string) time.Time {
+	t, _ := time.ParseInLocation("15:04", hhmm, time.Local)
+	return time.Date(2025, 12, day, t.Hour(), t.Minute(), 0, 0, time.Local)
+}
+
+func recLine(mark string, t time.Time) string {
+	return fmt.Sprintf("%-4s %s %d\n", mark+":", t.Format("2006-01-02 15:04:05"), t.Unix())
+}
+
+func keyMsg(k string) tea.KeyMsg {
+	switch k {
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "alt+enter":
+		return tea.KeyMsg{Type: tea.KeyEnter, Alt: true}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "up":
+		return tea.KeyMsg{Type: tea.KeyUp}
+	case "down":
+		return tea.KeyMsg{Type: tea.KeyDown}
+	case "ctrl+c":
+		return tea.KeyMsg{Type: tea.KeyCtrlC}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+}
+
+// press sends keys and returns the command of the last one.
+func (f *fixture) press(keys ...string) tea.Cmd {
+	var cmd tea.Cmd
+	for _, k := range keys {
+		_, cmd = f.m.Update(keyMsg(k))
+	}
+	return cmd
+}
+
+// typeText sends text one rune at a time, as a terminal does.
+func (f *fixture) typeText(s string) {
+	for _, r := range s {
+		f.m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+}
+
+func (f *fixture) records() []string {
+	b, err := os.ReadFile(filepath.Join(f.dir, "dec"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func (f *fixture) log() string {
+	b, _ := os.ReadFile(filepath.Join(f.dir, "dec.log"))
+	return string(b)
+}
+
+func (f *fixture) wantView(subs ...string) {
+	f.t.Helper()
+	v := f.m.View()
+	for _, s := range subs {
+		if !strings.Contains(v, s) {
+			f.t.Errorf("view lacks %q:\n%s", s, v)
+		}
+	}
+}
+
+func isQuit(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	_, ok := cmd().(tea.QuitMsg)
+	return ok
+}
+
+func TestEmptyMonth(t *testing.T) {
+	f := setup(t)
+	f.wantView(emptyText, helpText)
+	f.press("j", "k", "k", "down", "up", "d", "w", "s", "l", "n", "alt+enter", "v", "v", "v")
+	if f.m.cursor != 0 || f.m.mode != modeList {
+		t.Errorf("cursor %d mode %d", f.m.cursor, f.m.mode)
+	}
+	f.wantView(emptyText)
+}
+
+func TestEnterStampsInAndOut(t *testing.T) {
+	f := setup(t)
+	f.press("enter")
+	if r := f.records(); len(r) != 1 || !strings.HasPrefix(r[0], "in:  2025-12-05 08:30:00") {
+		t.Fatalf("after enter: %q", r)
+	}
+	f.wantView("2025-12-05   08:30 -  ... ")
+	f.press("enter")
+	if r := f.records(); len(r) != 2 || !strings.HasPrefix(r[1], "out: 2025-12-05 09:00:00") {
+		t.Fatalf("after second enter: %q", r)
+	}
+	f.wantView(">  2025-12-05   08:30 - 09:00    0:30")
+}
+
+func TestAtTime(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("a")
+	if f.m.mode != modeAt {
+		t.Fatalf("a should ask for a time")
+	}
+	f.typeText("2025-12-03 08:40")
+	f.press("enter")
+	r := f.records()
+	if len(r) != 3 || !strings.HasPrefix(r[2], "in:  2025-12-03 08:40:00") {
+		t.Fatalf("records %q", r)
+	}
+	if f.m.mode != modeList {
+		t.Errorf("input should close")
+	}
+}
+
+func TestAtTimeBadInputStaysOpen(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("a")
+	f.typeText("zz")
+	f.press("enter")
+	if f.m.mode != modeAt {
+		t.Errorf("input should stay open on a parse error")
+	}
+	f.wantView("error: failed to parse time: zz")
+	f.press("esc")
+	if len(f.records()) != 2 || f.m.mode != modeList {
+		t.Errorf("esc must not write")
+	}
+}
+
+func TestNote(t *testing.T) {
+	f := setup(t, "09:00-10:30", "13:00-15:00")
+	f.press("k", "l")
+	if f.m.mode != modeNote || f.m.input.Value() != "" {
+		t.Fatalf("l should open an empty note input, mode %d value %q", f.m.mode, f.m.input.Value())
+	}
+	f.wantView(promptNote)
+	f.typeText("sprint planning")
+	f.press("enter")
+
+	want := fmt.Sprintf("%d 2025-12-01 09:00-10:30 (1.50h) sprint planning\n", at(1, "09:00").Unix())
+	if f.log() != want {
+		t.Errorf("log\n got %q\nwant %q", f.log(), want)
+	}
+	f.wantView(">  2025-12-01   09:00 - 10:30    1:30  sprint planning")
+
+	// re-edit: prefilled, newest wins
+	f.press("n")
+	if f.m.input.Value() != "sprint planning" {
+		t.Errorf("note input should be prefilled, got %q", f.m.input.Value())
+	}
+	f.typeText(" II")
+	f.press("enter")
+	f.wantView("1:30  sprint planning II")
+	if n := strings.Count(f.log(), "\n"); n != 2 {
+		t.Errorf("want 2 log lines, got %d", n)
+	}
+}
+
+func TestNoteEscCancels(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("l")
+	f.typeText("x")
+	f.press("esc")
+	if f.log() != "" || f.m.mode != modeList {
+		t.Errorf("esc must not write: %q", f.log())
+	}
+}
+
+func TestNoteOnlyInSessionsView(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("v", "l")
+	if f.m.mode != modeList {
+		t.Errorf("l in per-day view must not open the input")
+	}
+	f.wantView("notes are made in the sessions view")
+}
+
+func TestCursorBounds(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00")
+	if f.m.cursor != 2 {
+		t.Fatalf("cursor should start on the last row, is %d", f.m.cursor)
+	}
+	f.press("j", "j", "down")
+	if f.m.cursor != 2 {
+		t.Errorf("cursor past the end: %d", f.m.cursor)
+	}
+	f.press("k", "k", "k", "up", "k")
+	if f.m.cursor != 0 {
+		t.Errorf("cursor before the start: %d", f.m.cursor)
+	}
+	f.wantView(">  2025-12-01")
+}
+
+func TestScrollKeepsCursorVisible(t *testing.T) {
+	var s []string
+	for i := 0; i < 20; i++ {
+		s = append(s, "09:00-10:00")
+	}
+	f := setup(t, s...)
+	f.m.Update(tea.WindowSizeMsg{Width: 60, Height: 10})
+	f.wantView(">  2025-12-20")
+	f.press("g")
+	f.wantView(">  2025-12-01")
+	if strings.Contains(f.m.View(), "2025-12-20") {
+		t.Errorf("last row should be scrolled out:\n%s", f.m.View())
+	}
+	if n := strings.Count(f.m.View(), "\n") + 1; n > 10 {
+		t.Errorf("view has %d lines for height 10", n)
+	}
+}
+
+func TestViewCycles(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.wantView("- sessions")
+	f.press("v")
+	f.wantView("- hours per day", "2025-12-01  1.50")
+	f.press("v")
+	f.wantView("- records", "in:  2025-12-01 09:00:00", "out: 2025-12-01 10:30:00")
+	f.press("v")
+	f.wantView("- sessions")
+}
+
+func TestDeleteWrite(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00")
+	f.press("d")
+	f.wantView(">x 2025-12-02")
+	if cmd := f.press("q"); isQuit(cmd) {
+		t.Fatalf("q with unwritten deletions must ask first")
+	}
+	f.wantView("2 records marked for deletion")
+	f.press("w")
+	r := f.records()
+	if len(r) != 2 || !strings.Contains(r[0], "2025-12-01") || !strings.Contains(r[1], "2025-12-01") {
+		t.Fatalf("records after w: %q", r)
+	}
+	if !isQuit(f.press("q")) {
+		t.Errorf("q should quit when nothing is pending")
+	}
+}
+
+func TestDeleteToggleAndDiscard(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00")
+	f.press("d", "d")
+	if len(f.m.marked) != 0 {
+		t.Errorf("second d should unmark")
+	}
+	f.press("v", "v", "d") // records view: only the last out-record
+	if len(f.m.marked) != 1 {
+		t.Fatalf("marked %v", f.m.marked)
+	}
+	f.press("q")
+	if !isQuit(f.press("q")) {
+		t.Fatalf("second q should quit")
+	}
+	if len(f.records()) != 4 {
+		t.Errorf("discarded deletions must not be written: %q", f.records())
+	}
+}
+
+func TestSwapAndDetails(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("alt+enter")
+	f.wantView("2025-12-01 09:00-10:30 (1.50h)")
+	f.press("s")
+	f.wantView("10:30 - 09:00", "not written")
+	if r := f.records(); !strings.HasPrefix(r[0], "in:  2025-12-01 09:00") {
+		t.Errorf("swap must not write: %q", r)
+	}
+}
+
+func TestStatusToggleAndQuit(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("alt+enter")
+	f.wantView("(1.50h)")
+	f.press("c")
+	if strings.Contains(f.m.View(), "(1.50h)") {
+		t.Errorf("c should hide the status area")
+	}
+	if !isQuit(f.press("ctrl+c")) {
+		t.Errorf("ctrl+c should quit")
+	}
+}
+
+func TestStampErrorDoesNotPanic(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.m.args.DoDry = true // AddStamp dies on dry runs
+	f.press("enter")
+	f.wantView("error: add dry not implemented")
+}
+
+func TestNotesShownFromLog(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	s := f.m.stamps.Items[0]
+	if err := ttio.AppendNote(f.m.args, s, "a rather long note that does not fit"); err != nil {
+		t.Fatal(err)
+	}
+	f.m.reload()
+	f.m.Update(tea.WindowSizeMsg{Width: 50, Height: 12})
+	f.wantView("1:30  a rather")
+	for _, l := range strings.Split(f.m.View(), "\n") {
+		if w := len([]rune(l)); w > 50 {
+			t.Errorf("line wider than 50: %q", l)
+		}
+	}
+}
+
+func TestRunWithoutTerminal(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	old := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = old }()
+	if err := Run(model.Arguments{Stamp: month}); err != ErrNoTerminal {
+		t.Errorf("Run without a terminal: %v", err)
+	}
+}
+
+// TestProgramReadsKeyBytes runs the real bubbletea loop on raw terminal
+// bytes (as a VT terminal sends them) instead of key messages.
+func TestProgramReadsKeyBytes(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	in := strings.NewReader("l" + "standup" + "\r" + "\x1b[A" + "j" + "q")
+	p := tea.NewProgram(f.m, tea.WithInput(in), tea.WithOutput(io.Discard))
+	done := make(chan error, 1)
+	go func() { _, err := p.Run(); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		p.Kill()
+		t.Fatal("program did not quit on q")
+	}
+	if !strings.Contains(f.log(), "(1.50h) standup") {
+		t.Errorf("log %q", f.log())
+	}
+}
+
+// TestDumpView prints a sample month for a look with -v.
+func TestDumpView(t *testing.T) {
+	f := setup(t, "08:40-12:00", "09:15-11:30", "13:00-15:00", "10:00-12:30")
+	f.press("k", "k", "k", "l")
+	f.typeText("sprint planning")
+	f.press("enter", "j", "l")
+	f.typeText("invoice export review")
+	f.press("enter", "j", "d")
+	f.m.Update(tea.WindowSizeMsg{Width: 80, Height: 14})
+	t.Logf("\n%s", f.m.View())
+}
