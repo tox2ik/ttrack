@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 )
 
 // Represents a point in Time.
@@ -140,8 +141,18 @@ func (tt Tuples) ReportHours(ow io.Writer) (err error) {
 
 
 func (tt Tuples) ReportHoursHuman(ow io.Writer) (err error) {
+	return tt.ReportHoursHumanNotes(ow, nil)
+}
+
+// ReportHoursHumanNotes is ReportHoursHuman with each session's note (keyed
+// by the in-stamp) after its line.
+func (tt Tuples) ReportHoursHumanNotes(ow io.Writer, notes map[int64]string) (err error) {
 	for _, t := range tt.Items {
-		fmt.Fprintf(ow, t.FormatHuman())
+		line := t.FormatHuman()
+		if note := notes[t.In.Stamp]; note != "" {
+			line = strings.TrimSuffix(line, "\n") + "  " + note + "\n"
+		}
+		fmt.Fprint(ow, line)
 	}
 	fmt.Fprintf(ow, "%19s   total: %s\n", " ", tt.HoursH())
 	fmt.Fprintf(ow, "%19s average: %s\n", " ", tt.HoursAverageH())
@@ -218,6 +229,9 @@ func (tt Tuples) validCount() (v int) {
 }
 
 func (tt Tuples) HoursAverage() float32 {
+	if tt.validCount() == 0 {
+		return 0
+	}
 	return float32(tt.Seconds()) / 3600 / float32(tt.validCount())
 }
 
@@ -229,7 +243,10 @@ func (tt Tuples) HoursH() string {
 	return fmt.Sprintf("%2d:%02d", h, m)
 }
 func (tt Tuples) HoursAverageH() string {
-	s := tt.Seconds() / tt.validCount()
+	s := 0
+	if c := tt.validCount(); c > 0 {
+		s = tt.Seconds() / c
+	}
 	h := s / 3600
 	m := s % 3600 / 60
 	return fmt.Sprintf("%2d:%02d", h, m)

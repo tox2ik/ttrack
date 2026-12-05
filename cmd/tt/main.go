@@ -41,7 +41,11 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 
 	{
 		if args.DoList {
-			err = tuples.ReportHoursHuman(ow)
+			notes, nerr := ttio.ReadNotes(args)
+			if nerr != nil {
+				fmt.Fprintf(ew, "tt: %v\n", nerr)
+			}
+			err = tuples.ReportHoursHumanNotes(ow, notes)
 			return
 		}
 		if args.DoDump {
