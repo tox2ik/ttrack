@@ -1,6 +1,72 @@
 # ttrack
 
-A cli utility for tracking time.
+A cli utility for tracking time. One static binary, no runtime dependencies.
+Sign in, sign out, add a note about what you did, and get hours per day,
+per `@project` and per `#tag`.
+
+    $ tt                         # sign in
+    $ tt -m "invoice export @acme #bug"   # sign out with a note
+    $ tt ls                      # this month's sessions
+    $ tt tags                    # hours per project and tag
+
+## Install
+
+### Download a release
+
+Each GitHub release has one bare binary per system, no archive and no
+installer:
+
+| system  | file                                       |
+|---------|--------------------------------------------|
+| Linux   | `tt-linux-amd64`, `tt-linux-arm64`         |
+| macOS   | `tt-darwin-amd64`, `tt-darwin-arm64` (Apple silicon) |
+| Windows | `tt-windows-amd64.exe`, `tt-windows-arm64.exe` |
+
+Linux and macOS (pick your file):
+
+    $ curl -fLO https://github.com/tox2ik/ttrack/releases/latest/download/tt-linux-amd64
+    $ chmod +x tt-linux-amd64
+    $ mv tt-linux-amd64 ~/.local/bin/tt       # any folder on your PATH
+
+On macOS, if Gatekeeper blocks the download: `xattr -d com.apple.quarantine tt`.
+
+Windows (PowerShell):
+
+    PS> iwr https://github.com/tox2ik/ttrack/releases/latest/download/tt-windows-amd64.exe -OutFile tt.exe
+
+Put `tt.exe` in a folder on your PATH. To check a download, compare it with
+`SHA256SUMS` from the same release (`sha256sum -c --ignore-missing SHA256SUMS`).
+`tt -V` prints the version.
+
+### Build with Go
+
+Needs Go 1.23 or newer. Use the `forceposix` tag, without it go-flags takes
+`/n` and `/date:value` options on Windows:
+
+    $ git clone https://github.com/tox2ik/ttrack
+    $ cd ttrack
+    $ go install -tags=forceposix ./cmd/tt     # installs to $(go env GOPATH)/bin
+
+or `make install` (builds with the version from `git describe` and copies `tt`
+to `~/.local/bin`; `make help` lists the rest).
+`go install genja.org/ttrack/cmd/tt@latest` does not work: the module path is
+not served from that domain.
+
+### Where the records go
+
+One plain text file per month in `~/ttrack/` (`jan`, `feb`, ... `dec`).
+Set `TIMETRACK_DIR` to keep them elsewhere. They are ordinary text, so back
+them up, sync them or edit them with `tt e`.
+
+## Releasing
+
+Every push runs `go vet` and the tests on Linux, macOS and Windows, then builds
+all six binaries (the build job uploads them as workflow artifacts). A tag
+starting with `v` also publishes a GitHub release with the six binaries and
+`SHA256SUMS`:
+
+    $ make release TAG=v0.2.0      # tags, pushes the tag, the ci workflow does the rest
+    $ make ci                      # recent workflow runs
 
 ## Todo
 
@@ -163,16 +229,6 @@ tt parses `hh:mm[:ss]`, `yyyy-mm-dd hh:mm[:ss]`, `today`/`yesterday hh:mm` and
 relative times (`'10 min ago'`, `--date=-10m`, `--date=+1h`, `'2 days ago'`)
 itself; anything else goes to `date -d` from GNU Coreutils when it is installed.
 
-## Install
-
-Download the binary for your system from the GitHub releases (`tt-linux-amd64`,
-`tt-darwin-arm64`, `tt-windows-amd64.exe`, ...), rename it to `tt` (`tt.exe`)
-and put it on your PATH. Each release has a `SHA256SUMS`.
-
-Releases are built by the `ci` workflow when a `v*` tag is pushed
-(`make release TAG=v0.2.0`); every push runs the tests on Linux, macOS and
-Windows.
-
 ## Typical records file
 
 
@@ -201,4 +257,4 @@ Windows.
 ## Console Ui toolkits
 
 - https://appliedgo.net/tui/
-- https://github.com/charmbracelet/bubbletea (used; replaced gocui/termbox)
+- https://github.com/charmbracelet/bubbletea (the tui used to be built on it; now plain ANSI on golang.org/x/term)
