@@ -12,8 +12,15 @@ import (
 	"genja.org/ttrack/tui"
 )
 
+// version is set at build time: -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 func main() {
 	args := ParseArgs(os.Args[1:])
+	if args.ShowVersion {
+		fmt.Println("tt", version)
+		return
+	}
 	if err := mainAct(args, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "tt: %v\n", err)
 		os.Exit(1)

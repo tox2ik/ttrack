@@ -11,6 +11,7 @@ import (
 type Arguments struct {
 	DoDry         bool      `short:"n" long:"dry"  description:"Dry run, do not write anything"`
 	InStamp       string    `short:"a" long:"date" description:"Time to record" value-name:"DATE-TIME"`
+	ShowVersion   bool      `short:"V" long:"version" description:"Print the version and exit"`
 	DoDump        bool      `no-flag:"true"`
 	DoEdit        bool      `no-flag:"true"`
 	DoInteractive bool      `no-flag:"true"`
