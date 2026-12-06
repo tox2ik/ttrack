@@ -9,20 +9,20 @@
 
 ## 2. Notes on the stamp lines
 
-- [ ] 2.1 `Record.Note`, `ParseRecord` keeps the rest of the line, `FormatText` writes it
-- [ ] 2.2 `Tuple.Note`, `ParseTags`, `Tuples.Filter`, `Tuples.HoursPerTag`
-- [ ] 2.3 `ttio.SetNote` rewrites the records file atomically; log notes removed
-- [ ] 2.4 TUI reads and writes notes from the records; projects and tags coloured
-- [ ] 2.5 Tests for parsing, formatting, set/move/clear, filters and tag hours
+- [x] 2.1 `Record.Note`, `ParseRecord` keeps the rest of the line, `FormatText` writes it
+- [x] 2.2 `Tuple.Note`, `ParseTags`, `Tuples.Filter`, `Tuples.HoursPerTag`
+- [x] 2.3 `ttio.SetNote` rewrites the records file atomically; log notes removed
+- [x] 2.4 TUI reads and writes notes from the records; projects and tags coloured
+- [x] 2.5 Tests for parsing, formatting, set/move/clear, filters and tag hours
 
 ## 3. Command line
 
-- [ ] 3.1 `-m/--message`, `-N/--no-note`; stamp-out in a terminal opens the TUI note input
-- [ ] 3.2 `tt log` opens the note input for the last session
-- [ ] 3.3 Filter words `@x`, `#x`, `tag:x` for list, sum and count; `tt tags`
-- [ ] 3.4 Tests for argument parsing and the commands
+- [x] 3.1 `-m/--message`, `-N/--no-note`; stamp-out in a terminal opens the TUI note input
+- [x] 3.2 `tt log` opens the note input for the last session
+- [x] 3.3 Filter words `@x`, `#x`, `tag:x` for list, sum and count; `tt tags`
+- [x] 3.4 Tests for argument parsing and the commands
 
 ## 4. Docs
 
-- [ ] 4.1 readme.md: notes, projects and tags, stamp-out flow, filters, TUI keys
-- [ ] 4.2 doc/features.md updated
+- [x] 4.1 readme.md: notes, projects and tags, stamp-out flow, filters, TUI keys
+- [x] 4.2 doc/features.md updated

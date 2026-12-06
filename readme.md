@@ -42,10 +42,11 @@ Commands are bare words, never prefixed with dashes. The aliases work as well:
 | `in`    |             | sign in                   |
 | `out`   |             | sign out                  |
 | `mark`  |             | sign out and back in      |
-| `log`   | `l`         | describe last time stamp  |
+| `log`   | `l`         | note what the last session was for |
 | `count` | `c`         | count stamps              |
 | `sum`   | `s`, `cc`   | count average per day     |
-| `list`  | `ls`, `t`   | list stamps and days      |
+| `list`  | `ls`, `t`   | list sessions with their notes |
+| `tags`  | `tg`        | hours per @project and #tag |
 | `dump`  | `d`, `ll`, `l1` | dump records file     |
 | `edit`  | `e`         | edit with external editor |
 | `tui`   | `ui`, `i`   | start interactive editor  |
@@ -57,6 +58,9 @@ Options take Unix-style dashes on every OS, Windows included:
 |---------------------|----------------------------------------|
 | `-n`, `--dry`       | dry run, do not write anything         |
 | `-a`, `--date=TIME` | time to record (same as a positional DATE-TIME) |
+| `-m`, `--message=TEXT` | note for the session the stamp closes (or opens) |
+| `-N`, `--no-note`   | do not ask for a note after signing out |
+| `-V`, `--version`   | print the version                      |
 | `-h`, `--help`      | show the help                          |
 
 The former flag forms of the commands (`-l`, `--log`, `-s`, `--sum`, `-r in`, ...) are gone.
@@ -73,36 +77,62 @@ go-flags uses `/n` and `/date:value` on Windows.
     out: 2019-12-13 20:28:56 1576261736 -> /home/jaroslav/ttrack/dec
     2019-12-13  1.00
 
+Signing out in a terminal then opens the TUI on that session and asks
+"What was this for?". Type the note and press enter: it is saved and tt
+exits. Esc leaves the TUI open to fix times first, `q` quits.
+
+### Notes, projects and tags
+
+A note is the text after the stamp on a line of the records file:
+
+    in:  2026-12-05 17:54:00 1796489640
+    out: 2026-12-05 18:31:48 1796491908 fix slowest tests @ttrack/tests #debug
+
+A finished session's note is on its `out:` line. A note given when signing in
+(`tt -m "invoice export @acme"`) goes on the `in:` line, is offered again when
+you sign out and then moves to the `out:` line. Edit notes and times together
+in one file with `tt e` (or vim). Older tt versions ignore the notes.
+
+Words in a note are conventions, nothing to declare first:
+
+- `@project`, with subtasks as `@project/sub` (any depth)
+- `#tag`
+
+They filter `list`, `sum` and `count`; `tt tags` sums the hours per project (a
+project includes its subtasks) and per tag. `#` starts a comment in a shell, so
+quote it or write `tag:debug`:
+
+    $ tt -m "standup @ops"       # sign out (or in) with a note, no questions
+    $ tt -N                      # sign out without being asked
+    $ tt log                     # note the last session (tt log -m TEXT works too)
+    $ tt ls @ttrack              # @ttrack and @ttrack/... sessions
+    $ tt sum '#debug'            # or: tt sum tag:debug
+    $ tt tags
+    @acme            6.50
+    @ttrack         12.25
+    @ttrack/tests    4.10
+    #debug           3.00
+    (none)           1.00
+
 ### Mark
 
     $ tt mark
 
-Log out and back in (to mark some time as spent on a specific task).
+Log out and back in (to mark some time as spent on a specific task); asks for
+the note of the session it closed, like signing out.
 
+### Interactive view
 
-### Log
-
-Append the hours difference from the last completed entry into a log file.
-You may edit the log file and describe what you did.
-
-    $ bash src/tt/tt.sh log
-    2019-12-13  0.00: describe activity...
-
-    $ cat ~/ttrack/dec.log
-    2019-12-13  0.00: describe activity...
-
-
-### Interactive view and notes
-
-`tt tui` (or `tt i`) lists this month's sessions. It needs a console: in MSYS2
-mintty use ConPTY (`MSYS=enable_pcon`) or `winpty tt i`.
+`tt tui` (or `tt i`) lists this month's sessions. It draws with plain ANSI
+escape codes on golang.org/x/term, no TUI library, and needs a console: in
+MSYS2 mintty use ConPTY (`MSYS=enable_pcon`) or `winpty tt i`.
 
 | key             | does                                                   |
 |-----------------|--------------------------------------------------------|
 | `enter`         | stamp in or out now                                    |
-| `a`             | stamp at a typed time (`08:40`, `2025-12-03 08:40`)    |
+| `a`             | stamp at a typed time (`08:40`, `2025-12-03 08:40`, `-10m`) |
 | `l`, `n`        | note what the selected session was for (esc cancels)   |
-| `j`/`k`, arrows | move (`g`/`G` first/last)                              |
+| `j`/`k`, arrows | move (`g`/`G` first/last, pgup/pgdown a page)          |
 | `d`, `w`        | mark for deletion (toggle), write the deletions        |
 | `s`             | swap in/out of a session on screen (not written)       |
 | `v`             | cycle sessions, hours per day, records                 |
@@ -110,12 +140,8 @@ mintty use ConPTY (`MSYS=enable_pcon`) or `winpty tt i`.
 | `c`             | show/hide the status area                              |
 | `q`, ctrl+c     | quit (asks once when deletions are not written)        |
 
-A note is one line appended to the log next to the records file, keyed by
-the session's in-stamp; the newest line for a session wins. `tt list` shows
-the notes too.
-
-    $ cat ~/ttrack/dec.log
-    1764925200 2025-12-05 09:00-10:30 (1.50h) sprint planning
+In the note input: arrows, home/end, ctrl+a/e, ctrl+u/k/w and pasting work.
+Notes show after their session with `@projects` and `#tags` in colour.
 
 ### Count / per day
 
@@ -133,7 +159,19 @@ the notes too.
 
 ### Custom time
 
-Time parsing in handled by `date -d` from GNU Coreutils unless specified as `yyyy-mm-dd hh:mm:ss`.
+tt parses `hh:mm[:ss]`, `yyyy-mm-dd hh:mm[:ss]`, `today`/`yesterday hh:mm` and
+relative times (`'10 min ago'`, `--date=-10m`, `--date=+1h`, `'2 days ago'`)
+itself; anything else goes to `date -d` from GNU Coreutils when it is installed.
+
+## Install
+
+Download the binary for your system from the GitHub releases (`tt-linux-amd64`,
+`tt-darwin-arm64`, `tt-windows-amd64.exe`, ...), rename it to `tt` (`tt.exe`)
+and put it on your PATH. Each release has a `SHA256SUMS`.
+
+Releases are built by the `ci` workflow when a `v*` tag is pushed
+(`make release TAG=v0.2.0`); every push runs the tests on Linux, macOS and
+Windows.
 
 ## Typical records file
 

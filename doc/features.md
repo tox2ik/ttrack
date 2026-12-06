@@ -10,6 +10,15 @@
     - [ ] include sick-leave in calculation
     - [ ] define standard hours
 - [x] print duration of last entry when logging out.
+- [x] ask for a note when logging out (TUI), or give it with -m
+
+## Notes
+
+- [x] note on the stamp line in the records file
+- [x] @project, @project/subtask and #tag words in notes
+- [x] filter list, sum and count by project and tag
+- [x] hours per project and tag (tt tags)
+- [ ] import the free-form lines of old dec.log files
 
 ## usability
 
@@ -25,8 +34,8 @@
 
 ## Parsing
 
-- [x] parse relative dates like:
-  -[x] -20 minutes
+- [x] parse relative dates like (without GNU date):
+  -[x] -20 minutes, 10 min ago, -10m, +1h
   -[x] yesterday 11:22
 
 ## Counting

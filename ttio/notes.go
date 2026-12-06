@@ -1,37 +1,35 @@
 package ttio
 
 import (
-	"bufio"
 	"fmt"
 	"os"
-	"strconv"
+	"path/filepath"
 	"strings"
 
 	. "genja.org/ttrack/model"
 )
 
-// LogPath is the log file next to the records file: <records>.log
-// (e.g. ~/ttrack/dec.log). It does not create anything.
-func LogPath(args Arguments) string {
+// RecordsPath is the records file of args: OutPath, or the month file of
+// args.Stamp in the records folder (e.g. ~/ttrack/dec). It creates nothing.
+func RecordsPath(args Arguments) string {
 	if len(args.OutPath) > 0 {
-		return args.OutPath + ".log"
+		return args.OutPath
 	}
-	return monthPath(storageFolder(""), args.Stamp) + ".log"
+	return monthPath(storageFolder(""), args.Stamp)
 }
 
-// FormatNote is the log line of a note on a session:
+// FormatNote shows a session and a note on one line:
 //
-//	<in-unix-stamp> <yyyy-mm-dd> <hh:mm>-<hh:mm> (<h.hh>h) <text>
+//	2026-12-05 17:54-18:31 (0.63h) fix tests @ttrack
 //
-// Line breaks in text become spaces. An open session has `..` as its end.
+// An open session has `..` as its end.
 func FormatNote(t Tuple, text string) string {
 	out := ".."
 	if t.Out.IsValid() {
 		out = hhmm(t.Out.Time)
 	}
-	return fmt.Sprintf("%d %s %s-%s (%.2fh) %s",
-		t.In.Stamp, t.In.Day, hhmm(t.In.Time), out,
-		float64(t.Seconds)/3600, CleanNote(text))
+	return strings.TrimSpace(fmt.Sprintf("%s %s-%s (%.2fh) %s",
+		t.In.Day, hhmm(t.In.Time), out, float64(t.Seconds)/3600, CleanNote(text)))
 }
 
 // CleanNote makes text fit on one line.
@@ -47,72 +45,84 @@ func hhmm(clock string) string {
 	return clock
 }
 
-// AppendNote appends a note for the session t to the log file. An empty text
-// clears the note (the newest line wins).
-func AppendNote(args Arguments, t Tuple, text string) error {
-	if t.In.Stamp <= 0 {
-		return fmt.Errorf("session has no in-stamp to note")
+// SetNote writes the note of session t into the records file: on the
+// out-line of a finished session (and drops a note from its in-line), on
+// the in-line of an open one. An empty text clears the note. The file is
+// rewritten through a temporary file in the same folder; all other lines
+// keep their bytes. A dry run writes nothing.
+func SetNote(args Arguments, t Tuple, text string) error {
+	text = CleanNote(text)
+	target, clearIn := t.Out, true
+	if !t.Out.IsValid() {
+		target, clearIn = t.In, false
 	}
-	if _, err := createStorageFolder(""); err != nil && len(args.OutPath) == 0 {
-		return err
+	if !target.IsValid() {
+		return fmt.Errorf("no session to note")
 	}
-	p := LogPath(args)
-	f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
+	if args.DoDry {
+		return nil
+	}
+	p := RecordsPath(args)
+	b, err := os.ReadFile(p)
 	if err != nil {
-		return fmt.Errorf("cannot open log file %s: %w", p, err)
+		return fmt.Errorf("cannot read records file %s: %w", p, err)
 	}
-	if _, err = f.WriteString(FormatNote(t, text) + "\n"); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("cannot write log file %s: %w", p, err)
-	}
-	return f.Close()
-}
-
-// ReadNotes maps the in-stamp of each noted session to its newest note.
-// Lines that do not start with an integer stamp (e.g. from `tt log`) are
-// skipped. A missing log file has no notes.
-func ReadNotes(args Arguments) (map[int64]string, error) {
-	notes := map[int64]string{}
-	p := LogPath(args)
-	f, err := os.Open(p)
-	if os.IsNotExist(err) {
-		return notes, nil
-	}
-	if err != nil {
-		return notes, fmt.Errorf("cannot read log file %s: %w", p, err)
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		stamp, text, ok := ParseNote(sc.Text())
-		if !ok {
+	lines := strings.SplitAfter(string(b), "\n")
+	at, in := -1, -1
+	for i, l := range lines {
+		rec := ParseRecord(l)
+		if !rec.IsValid() {
 			continue
 		}
-		if text == "" {
-			delete(notes, stamp)
-		} else {
-			notes[stamp] = text
+		if rec.Equals(target) {
+			at = i
+		}
+		if clearIn && rec.Equals(t.In) && rec.Note != "" {
+			in = i
 		}
 	}
-	return notes, sc.Err()
+	if at < 0 {
+		return fmt.Errorf("session %s not found in %s", target, p)
+	}
+	lines[at] = withNote(lines[at], text)
+	if in >= 0 && in != at {
+		lines[in] = withNote(lines[in], "")
+	}
+	return writeFileAtomic(p, []byte(strings.Join(lines, "")))
 }
 
-// ParseNote splits a note line into the in-stamp and the text. ok is false
-// for lines that do not start with an integer stamp.
-func ParseNote(line string) (stamp int64, text string, ok bool) {
-	line = strings.TrimRight(line, "\r")
-	head, rest, _ := strings.Cut(line, " ")
-	stamp, err := strconv.ParseInt(head, 10, 64)
-	if err != nil || stamp <= 0 {
-		return 0, "", false
+// withNote replaces the note of a record line, keeping the fields as they
+// are written and the line ending.
+func withNote(line, note string) string {
+	_, end := parseRecordLine(line)
+	eol := line[len(strings.TrimRight(line, "\r\n")):]
+	s := line[:end]
+	if note != "" {
+		s += " " + note
 	}
-	// skip "<day> <hh:mm>-<hh:mm> (<h.hh>h)" when present
-	fields := strings.SplitN(rest, " ", 4)
-	if len(fields) >= 3 && strings.HasPrefix(fields[2], "(") && strings.HasSuffix(fields[2], "h)") {
-		if len(fields) == 4 {
-			return stamp, strings.TrimSpace(fields[3]), true
-		}
-		return stamp, "", true
+	return s + eol
+}
+
+// writeFileAtomic writes data next to path, then renames it over path, so
+// a crash leaves the old file or the new one, never half of it.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
 	}
-	return stamp, strings.TrimSpace(rest), true
+	name := tmp.Name()
+	if _, err = tmp.Write(data); err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(name, path)
+	}
+	if err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	return nil
 }

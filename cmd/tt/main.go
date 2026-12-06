@@ -29,23 +29,31 @@ func main() {
 
 var ew = os.Stderr
 
+// canAsk says whether tt may open the TUI to ask for a note; noteTUI does
+// it. Tests replace both.
+var (
+	canAsk  = tui.IsTerminal
+	noteTUI = tui.RunNote
+)
+
 func mainAct(args Arguments, ow io.Writer) (err error) {
 
 	var tuples Tuples
-	if args.DoSumPerDay || args.DoCount || args.DoList || args.DoDump {
+	if args.DoSumPerDay || args.DoCount || args.DoList || args.DoDump || args.DoTags {
 		_, tuples, err = ttio.ParseRecords(args, ew)
 		if err != nil {
 			return
 		}
+		tuples = tuples.Filter(args.Filters)
 	}
 
 	{
 		if args.DoList {
-			notes, nerr := ttio.ReadNotes(args)
-			if nerr != nil {
-				fmt.Fprintf(ew, "tt: %v\n", nerr)
-			}
-			err = tuples.ReportHoursHumanNotes(ow, notes)
+			err = tuples.ReportHoursHuman(ow)
+			return
+		}
+		if args.DoTags {
+			err = tuples.ReportTags(ow)
 			return
 		}
 		if args.DoDump {
@@ -76,24 +84,23 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 		}
 
 	}
-	{
-		if args.DoMark {
-			if err = ttio.MarkSession(args, ew); err != nil {
-				return
-			}
+	stamped, closing := false, false
+	if args.DoMark {
+		if err = ttio.MarkSession(args, ew); err != nil {
+			return
 		}
-
-		if args.DoAddStamp() {
-			var stampLine string
-			if stampLine, err = ttio.AddStamp(args, os.Stderr); err != nil {
-				return
-			}
-			if strings.Contains(stampLine, "out:") {
-				_, tuples, _ := ttio.ParseRecords(args, ew)
-				fmt.Println(tuples.Last().FormatDur())
-			}
+		stamped, closing = true, true
+	} else if args.DoAddStamp() {
+		var stampLine string
+		if stampLine, err = ttio.AddStamp(args, ew); err != nil {
+			return
 		}
-
+		stamped, closing = true, strings.HasPrefix(stampLine, "out:")
+	}
+	if stamped {
+		if err = afterStamp(args, closing, ow); err != nil {
+			return
+		}
 	}
 
 	{
@@ -135,12 +142,53 @@ func mainAct(args Arguments, ow io.Writer) (err error) {
 	}
 
 
-	if args.DoLog {
-		if err = ttio.AppendLog(args, ew); err != nil {
-			return
-		}
+	if args.DoLog && !stamped {
+		err = noteLast(args)
 	}
 	return err
 
+}
+
+// afterStamp prints the length of the session a stamp closed, then notes
+// it: with -m right away, otherwise by asking in the TUI when there is a
+// terminal. -m on a stamp-in notes the session it opens.
+func afterStamp(args Arguments, closing bool, ow io.Writer) error {
+	_, tuples, err := ttio.ParseRecords(args, io.Discard)
+	if err != nil || len(tuples.Items) == 0 {
+		return err
+	}
+	session := tuples.Last()
+	if closing {
+		var ok bool
+		if session, ok = tuples.LastClosed(); !ok {
+			return nil
+		}
+		fmt.Fprintln(ow, session.FormatDur())
+	}
+	switch {
+	case args.Message != "":
+		return ttio.SetNote(args, session, args.Message)
+	case closing && !args.NoNote && !args.DoDry && canAsk():
+		return noteTUI(args, session)
+	}
+	return nil
+}
+
+// noteLast is `tt log`: note the last session, with -m or in the TUI.
+func noteLast(args Arguments) error {
+	_, tuples, err := ttio.ParseRecords(args, io.Discard)
+	if err != nil {
+		return err
+	}
+	if len(tuples.Items) == 0 {
+		return fmt.Errorf("no sessions to note in %s", ttio.RecordsPath(args))
+	}
+	if args.Message != "" {
+		return ttio.SetNote(args, tuples.Last(), args.Message)
+	}
+	if !canAsk() {
+		return tui.ErrNoTerminal
+	}
+	return noteTUI(args, tuples.Last())
 }
 

@@ -80,15 +80,15 @@ func (m *Model) updateInput(k Key) bool {
 	switch k.Name {
 	case "esc", "ctrl+c":
 		m.closeInput()
+		m.quitOnNote = false
 		m.statusf("cancelled")
 		return false
 	case "enter":
 		if m.mode == modeAt {
 			m.submitAt()
-		} else {
-			m.submitNote()
+			return false
 		}
-		return false
+		return m.submitNote() && m.quitOnNote
 	}
 	m.input.handle(k)
 	return false
@@ -150,20 +150,22 @@ func (m *Model) askNote() {
 		return
 	}
 	m.noteFor = m.stamps.Items[r.tuple]
-	m.ask(modeNote, promptNote, m.notes[m.noteFor.In.Stamp])
+	m.ask(modeNote, promptNote, m.noteFor.Note())
 }
 
-func (m *Model) submitNote() {
+// submitNote writes the note and reports whether it is saved (or was
+// already the note), false on an error.
+func (m *Model) submitNote() bool {
 	text := ttio.CleanNote(m.input.Value())
 	t := m.noteFor
 	m.closeInput()
-	if text == m.notes[t.In.Stamp] {
+	if text == t.Note() && (t.Out.Note == text || !t.Out.IsValid()) {
 		m.statusf("note unchanged")
-		return
+		return true
 	}
-	if err := ttio.AppendNote(m.args, t, text); err != nil {
+	if err := ttio.SetNote(m.args, t, text); err != nil {
 		m.errorf("%v", err)
-		return
+		return false
 	}
 	m.reload()
 	if text == "" {
@@ -171,6 +173,7 @@ func (m *Model) submitNote() {
 	} else {
 		m.statusf("noted: %s", ttio.FormatNote(t, text))
 	}
+	return true
 }
 
 // toggleMark marks the records of the selected row for deletion, or unmarks
@@ -230,5 +233,5 @@ func (m *Model) details() {
 		return
 	}
 	t := m.stamps.Items[r.tuple]
-	m.statusf("%s", ttio.FormatNote(t, m.notes[t.In.Stamp]))
+	m.statusf("%s", ttio.FormatNote(t, t.Note()))
 }

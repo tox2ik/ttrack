@@ -48,7 +48,7 @@ func (m *Model) View() string {
 	line := func(s string) { b.WriteString(s); b.WriteString("\n") }
 
 	p := presentations[m.pres]
-	month := strings.TrimSuffix(filepath.Base(ttio.LogPath(m.args)), ".log")
+	month := filepath.Base(ttio.RecordsPath(m.args))
 	line(sty(faint, m.fit("tt "+month+" - "+p.name())))
 
 	rs := p.rows(m)

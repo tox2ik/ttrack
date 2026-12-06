@@ -21,12 +21,24 @@ import (
 var ErrNoTerminal = errors.New("tui needs a terminal: stdin and stdout must be a console " +
 	"(in mintty use ConPTY, e.g. MSYS=enable_pcon, or start tt through winpty)")
 
+// IsTerminal says whether stdin and stdout are a console the TUI can use.
+func IsTerminal() bool { return isTerminal(os.Stdin) && isTerminal(os.Stdout) }
+
 // Run shows the TUI until the user quits.
 func Run(args model.Arguments) error {
-	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
+	if !IsTerminal() {
 		return ErrNoTerminal
 	}
 	return loop(New(args), os.Stdin, os.Stdout)
+}
+
+// RunNote opens the TUI on session t with the note input open, prefilled
+// with its note. Enter saves and quits; Esc leaves the TUI open.
+func RunNote(args model.Arguments, t model.Tuple) error {
+	if !IsTerminal() {
+		return ErrNoTerminal
+	}
+	return loop(NewNote(args, t), os.Stdin, os.Stdout)
 }
 
 // resizePoll is how often the window size is checked between keys.

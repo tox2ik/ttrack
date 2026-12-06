@@ -49,7 +49,7 @@ func (presSessions) rows(m *Model) []row {
 	for i, t := range m.stamps.Items {
 		rs = append(rs, row{
 			text:  strings.TrimSuffix(t.FormatHuman(), "\n"),
-			note:  m.notes[t.In.Stamp],
+			note:  t.Note(),
 			recs:  validRecs(t.In, t.Out),
 			tuple: i,
 		})

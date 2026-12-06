@@ -77,8 +77,8 @@ func (f *fixture) records() []string {
 	return strings.Split(strings.TrimSpace(string(b)), "\n")
 }
 
-func (f *fixture) log() string {
-	b, _ := os.ReadFile(filepath.Join(f.dir, "dec.log"))
+func (f *fixture) file() string {
+	b, _ := os.ReadFile(filepath.Join(f.dir, "dec"))
 	return string(b)
 }
 
@@ -158,15 +158,17 @@ func TestNote(t *testing.T) {
 	}
 	f.wantView(promptNote)
 	f.typeText("sprint planning")
-	f.press("enter")
+	if f.press("enter") {
+		t.Errorf("enter in a note opened with l must not quit")
+	}
 
-	want := fmt.Sprintf("%d 2025-12-01 09:00-10:30 (1.50h) sprint planning\n", at(1, "09:00").Unix())
-	if f.log() != want {
-		t.Errorf("log\n got %q\nwant %q", f.log(), want)
+	want := fmt.Sprintf("out: 2025-12-01 10:30:00 %d sprint planning", at(1, "10:30").Unix())
+	if r := f.records(); r[1] != want {
+		t.Errorf("out-line\n got %q\nwant %q", r[1], want)
 	}
 	f.wantView(">  2025-12-01   09:00 - 10:30    1:30  sprint planning")
 
-	// re-edit: prefilled, newest wins
+	// re-edit: prefilled, replaced on the line
 	f.press("n")
 	if f.m.input.Value() != "sprint planning" {
 		t.Errorf("note input should be prefilled, got %q", f.m.input.Value())
@@ -174,18 +176,73 @@ func TestNote(t *testing.T) {
 	f.typeText(" II")
 	f.press("enter")
 	f.wantView("1:30  sprint planning II")
-	if n := strings.Count(f.log(), "\n"); n != 2 {
-		t.Errorf("want 2 log lines, got %d", n)
+	if r := f.records(); len(r) != 4 || !strings.HasSuffix(r[1], " sprint planning II") {
+		t.Errorf("records %q", r)
 	}
 }
 
 func TestNoteEscCancels(t *testing.T) {
 	f := setup(t, "09:00-10:30")
+	before := f.file()
 	f.press("l")
 	f.typeText("x")
 	f.press("esc")
-	if f.log() != "" || f.m.mode != modeList {
-		t.Errorf("esc must not write: %q", f.log())
+	if f.file() != before || f.m.mode != modeList {
+		t.Errorf("esc must not write: %q", f.file())
+	}
+}
+
+func TestNewNoteAfterStampOut(t *testing.T) {
+	f := setup(t, "09:00-10:30", "11:00-12:00")
+	m := New(model.Arguments{Stamp: month})
+	first := m.stamps.Items[0]
+	f.m = NewNote(model.Arguments{}, first) // month taken from the session
+	if f.m.mode != modeNote || f.m.cursor != 0 {
+		t.Fatalf("NewNote: mode %d cursor %d", f.m.mode, f.m.cursor)
+	}
+	f.typeText("standup @ops")
+	if !f.press("enter") {
+		t.Errorf("enter should save and quit")
+	}
+	if r := f.records(); !strings.HasSuffix(r[1], " standup @ops") {
+		t.Errorf("records %q", r)
+	}
+}
+
+func TestNewNoteEscStaysOpen(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.m = NewNote(model.Arguments{Stamp: month}, f.m.stamps.Last())
+	f.press("esc")
+	if f.m.mode != modeList {
+		t.Fatalf("esc should close the input")
+	}
+	f.press("l")
+	f.typeText("later")
+	if f.press("enter") {
+		t.Errorf("after esc, enter on a note must not quit any more")
+	}
+	if !f.press("q") {
+		t.Errorf("q quits")
+	}
+}
+
+func TestNoteMovesFromInLine(t *testing.T) {
+	f := setup(t)
+	in := at(1, "09:00")
+	out := at(1, "10:00")
+	text := fmt.Sprintf("in:  %s %d invoice export @acme\nout: %s %d\n",
+		in.Format("2006-01-02 15:04:05"), in.Unix(), out.Format("2006-01-02 15:04:05"), out.Unix())
+	if err := os.WriteFile(filepath.Join(f.dir, "dec"), []byte(text), 0644); err != nil {
+		t.Fatal(err)
+	}
+	f.m = NewNote(model.Arguments{Stamp: month}, model.Tuple{})
+	if v := f.m.input.Value(); v != "invoice export @acme" {
+		t.Fatalf("prefill from the in-line: %q", v)
+	}
+	f.press("enter")
+	r := f.records()
+	if strings.Contains(r[0], "invoice") || !strings.HasSuffix(r[1], " invoice export @acme") {
+		t.Errorf("note should move to the out-line: %q", r)
 	}
 }
 
@@ -337,7 +394,7 @@ func TestStampErrorDoesNotPanic(t *testing.T) {
 func TestNotesShownAndCut(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	s := f.m.stamps.Items[0]
-	if err := ttio.AppendNote(f.m.args, s, "a rather long note @with #tags that does not fit"); err != nil {
+	if err := ttio.SetNote(f.m.args, s, "a rather long note @with #tags that does not fit"); err != nil {
 		t.Fatal(err)
 	}
 	f.m.reload()
@@ -383,8 +440,8 @@ func TestKeyBytesDriveModel(t *testing.T) {
 	if !quit {
 		t.Errorf("q should quit")
 	}
-	if !strings.Contains(f.log(), "(1.50h) standup @ops #daily") {
-		t.Errorf("log %q", f.log())
+	if !strings.Contains(f.file(), " standup @ops #daily\n") {
+		t.Errorf("records %q", f.file())
 	}
 }
 

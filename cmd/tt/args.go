@@ -62,6 +62,11 @@ func interpArgs(argv []string, arg *Arguments) {
 		head := strings.ToLower(tail[0])
 		tail = tail[1:]
 
+		// before IsStamp: "tag:x" has a colon, "#days" has "day"
+		if IsFilterWord(head) {
+			arg.Filters = append(arg.Filters, head)
+			continue
+		}
 		if arg.IsStamp(head) {
 			date = head
 			continue
@@ -120,6 +125,13 @@ e.g. 'tt log' or 'tt s'. Only the options take dashes.
 DATE-TIME (positional or with --date) understands:
 - hh:mm[:ss] and yyyy-mm-dd hh:mm:ss
 - today, yest|yesterday
+- relative: '10 min ago', --date=-10m, --date=+1h, '2 days ago'
 - anything else GNU 'date -d' accepts
+
+Notes: signing out in a terminal opens the TUI and asks what the session
+was for (-m TEXT gives it right away, -N skips it). A note is the text after
+the stamp in the records file; @project, @project/subtask and #tag words in
+it work as filters for list, sum, count and tags, e.g.
+  tt ls @ttrack        tt sum '#debug'        tt tags        tt -m "standup @ops"
 `)
 }

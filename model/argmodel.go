@@ -5,13 +5,17 @@ import (
 	"time"
 )
 
-// Arguments holds the parsed command line. Only DoDry and InStamp are
-// options (-n/--dry, -a/--date); the command fields are set from bare words
-// by SetFlagFromAlias and carry no-flag so go-flags does not expose them.
+// Arguments holds the parsed command line. The tagged fields are options
+// (-n/--dry, -a/--date, ...); the command fields are set from bare words by
+// SetFlagFromAlias and carry no-flag so go-flags does not expose them.
 type Arguments struct {
 	DoDry         bool      `short:"n" long:"dry"  description:"Dry run, do not write anything"`
 	InStamp       string    `short:"a" long:"date" description:"Time to record" value-name:"DATE-TIME"`
+	Message       string    `short:"m" long:"message" description:"Note for the session the stamp closes (or opens)" value-name:"TEXT"`
+	NoNote        bool      `short:"N" long:"no-note" description:"Do not ask for a note after signing out"`
 	ShowVersion   bool      `short:"V" long:"version" description:"Print the version and exit"`
+	Filters       []string  `no-flag:"true"`
+	DoTags        bool      `no-flag:"true"`
 	DoDump        bool      `no-flag:"true"`
 	DoEdit        bool      `no-flag:"true"`
 	DoInteractive bool      `no-flag:"true"`
@@ -38,10 +42,11 @@ var Commands = []Command{
 	{"in", nil, "Sign in"},
 	{"out", nil, "Sign out"},
 	{"mark", nil, "Sign out and back in"},
-	{"log", []string{"l"}, "Describe last time stamp"},
+	{"log", []string{"l"}, "Note what the last session was for"},
 	{"count", []string{"c"}, "Count stamps"},
 	{"sum", []string{"s", "cc"}, "Count average per day"},
-	{"list", []string{"ls", "t"}, "List stamps and days"},
+	{"list", []string{"ls", "t"}, "List sessions with their notes"},
+	{"tags", []string{"tg"}, "Hours per @project and #tag"},
 	{"dump", []string{"d", "ll", "l1"}, "Dump records file"},
 	{"edit", []string{"e"}, "Edit with external editor"},
 	{"tui", []string{"ui", "i"}, "Start interactive editor"},
@@ -74,6 +79,8 @@ func (a *Arguments) SetFlagFromAlias(head string) bool {
 
 	case "list", "ls", "t":
 		a.DoList = true
+	case "tags", "tg":
+		a.DoTags = true
 	default:
 		return false
 	}
@@ -83,7 +90,7 @@ func (a *Arguments) SetFlagFromAlias(head string) bool {
 
 // The default action is to add a stamp (in or out)
 func (a Arguments) DoAddStamp() bool {
-	return !(a.DoInteractive || a.DoCount || a.DoLog) && !a.Stamp.IsZero()
+	return !(a.DoInteractive || a.DoCount || a.DoLog || a.DoTags) && !a.Stamp.IsZero()
 }
 
 func (a Arguments) DoCountCurrentMonth() bool {
@@ -95,6 +102,7 @@ func (a Arguments) IsStamp(head string) bool {
 	// : should be regex [0-9]:[0-9]
 	cons := strings.Contains
 	return !cons(head, "/") && (cons(head, ":") ||
+		strings.HasSuffix(head, " ago") ||
 		cons(head, "now") ||
 		cons(head, "hour") ||
 		cons(head, "hours") ||

@@ -11,10 +11,10 @@ func TestReportHoursHumanNotes(t *testing.T) {
 		Day:     "2025-12-05",
 		Seconds: 5400,
 		In:      Record{Mark: "in", Day: "2025-12-05", Time: "09:00:00", Stamp: 1764925200},
-		Out:     Record{Mark: "out", Day: "2025-12-05", Time: "10:30:00", Stamp: 1764930600},
+		Out:     Record{Mark: "out", Day: "2025-12-05", Time: "10:30:00", Stamp: 1764930600, Note: "sprint planning"},
 	}}}
 	var b bytes.Buffer
-	if err := tt.ReportHoursHumanNotes(&b, map[int64]string{1764925200: "sprint planning"}); err != nil {
+	if err := tt.ReportHoursHuman(&b); err != nil {
 		t.Fatal(err)
 	}
 	first := strings.SplitN(b.String(), "\n", 2)[0]

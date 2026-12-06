@@ -26,7 +26,6 @@ type Model struct {
 	now  func() time.Time
 
 	stamps model.Tuples
-	notes  map[int64]string      // in-stamp -> note
 	marked map[model.Record]bool // records marked for deletion
 
 	pres   int // index into presentations
@@ -35,9 +34,10 @@ type Model struct {
 
 	width, height int
 
-	mode    mode
-	input   lineInput
-	noteFor model.Tuple
+	mode       mode
+	input      lineInput
+	noteFor    model.Tuple
+	quitOnNote bool // opened by RunNote: saving the note quits
 
 	status      []string
 	showStatus  bool
@@ -66,13 +66,31 @@ func New(args model.Arguments) *Model {
 	return m
 }
 
+// NewNote is New with the cursor on session t (the last one when t is not
+// in the month) and the note input open; saving the note quits.
+func NewNote(args model.Arguments, t model.Tuple) *Model {
+	if args.Stamp.IsZero() && t.In.Stamp > 0 {
+		args.Stamp = time.Unix(t.In.Stamp, 0)
+	}
+	m := New(args)
+	for i, s := range m.stamps.Items {
+		if s.In.Equals(t.In) {
+			m.cursor = i
+		}
+	}
+	m.clamp()
+	m.quitOnNote = true
+	m.askNote()
+	return m
+}
+
 // Resize sets the window size; 0 means unknown (no scrolling, no cutting).
 func (m *Model) Resize(w, h int) {
 	m.width, m.height = w, h
 	m.clamp()
 }
 
-// reload reads the records and notes again.
+// reload reads the records (and with them the notes) again.
 func (m *Model) reload() {
 	var ew bytes.Buffer
 	_, tuples, err := ttio.ParseRecords(m.args, &ew)
@@ -85,11 +103,6 @@ func (m *Model) reload() {
 			m.statusf("%s", l)
 		}
 	}
-	notes, err := ttio.ReadNotes(m.args)
-	if err != nil {
-		m.errorf("%v", err)
-	}
-	m.notes = notes
 	m.clamp()
 }
 

@@ -17,6 +17,8 @@ import (
 var ow io.Writer = bytes.NewBuffer(nil)
 
 func TestMain(m *testing.M) {
+	// never open the TUI from a test, even when go test runs in a terminal
+	canAsk = func() bool { return false }
 	glue.WipeTestFiles()
 	code := m.Run()
 	glue.WipeTestFiles()

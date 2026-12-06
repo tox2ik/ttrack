@@ -10,12 +10,15 @@ import (
 // Represents a point in Time.
 //
 //     in:  2020-05-15 10:02:06 1589529726
-//     out: 2020-05-15 15:40:53 1589550053
+//     out: 2020-05-15 15:40:53 1589550053 fix tests @ttrack #debug
+//
+// Note is the rest of the line after the stamp, empty when there is none.
 type Record struct {
 	Mark  string
 	Day   string
 	Time  string
 	Stamp int64
+	Note  string
 }
 
 func (r Record) IsIn() bool   { return r.Mark == "in" }
@@ -38,7 +41,11 @@ func (r Record) Equals(rm Record) bool {
 }
 
 func (r Record) FormatText() string {
-	return fmt.Sprintf("%-4s %s %s %d\n", r.Mark+":", r.Day, r.Time, r.Stamp)
+	note := ""
+	if r.Note != "" {
+		note = " " + r.Note
+	}
+	return fmt.Sprintf("%-4s %s %s %d%s\n", r.Mark+":", r.Day, r.Time, r.Stamp, note)
 }
 
 // Record in and record out
@@ -50,6 +57,15 @@ type Tuple struct {
 }
 
 func (t Tuple) IsValid() bool { return (t.In.IsIn() || t.Out.IsOut()) && t.Seconds > 0 }
+
+// Note is the note of the session: the out-record's, or the in-record's
+// when the out-record has none or the session is still open.
+func (t Tuple) Note() string {
+	if t.Out.IsValid() && t.Out.Note != "" {
+		return t.Out.Note
+	}
+	return t.In.Note
+}
 
 func (t Tuple) FormatDur() string {
 	return fmt.Sprintf("%10s %5.2f", t.Day, float32(t.Seconds)/3600)
@@ -140,16 +156,12 @@ func (tt Tuples) ReportHours(ow io.Writer) (err error) {
 }
 
 
+// ReportHoursHuman lists the sessions with their notes, then the total and
+// the average.
 func (tt Tuples) ReportHoursHuman(ow io.Writer) (err error) {
-	return tt.ReportHoursHumanNotes(ow, nil)
-}
-
-// ReportHoursHumanNotes is ReportHoursHuman with each session's note (keyed
-// by the in-stamp) after its line.
-func (tt Tuples) ReportHoursHumanNotes(ow io.Writer, notes map[int64]string) (err error) {
 	for _, t := range tt.Items {
 		line := t.FormatHuman()
-		if note := notes[t.In.Stamp]; note != "" {
+		if note := t.Note(); note != "" {
 			line = strings.TrimSuffix(line, "\n") + "  " + note + "\n"
 		}
 		fmt.Fprint(ow, line)

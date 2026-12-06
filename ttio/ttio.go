@@ -8,8 +8,6 @@ import (
 	"io"
 	"io/ioutil"
 	"os"
-	"os/exec"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -82,24 +80,46 @@ func ParseRecordsFile(file *os.File, ew io.Writer) ([]Record, Tuples, error) {
 	return records, Tuples{Items: allTuples}, nil
 }
 
+// ParseRecord reads `<mark>: <day> <time> <stamp> [note]`. Runs of spaces
+// between the fields are fine; the note is the rest of the line, trimmed.
 func ParseRecord(line string) Record {
-	line = strings.ReplaceAll(line, "  ", " ")
-	line = strings.Trim(line, " ")
-	fields := strings.Split(line, " ")
-	if len(fields) >= 4 {
-		ts := int64(0)
-		if u64, err := strconv.ParseUint(fields[3], 10, 32); err == nil {
-			ts = int64(u64)
-		} else {
-			Debug("Bad integer in line %s: %s. Error; %s", line, fields[3], err)
+	rec, _ := parseRecordLine(line)
+	return rec
+}
+
+// parseRecordLine is ParseRecord that also returns where the stamp ends in
+// line, so the note can be replaced without touching the rest. end is -1
+// when the line has fewer than four fields.
+func parseRecordLine(line string) (Record, int) {
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' }
+	var fields [4]string
+	pos := 0
+	for i := range fields {
+		for pos < len(line) && isSpace(line[pos]) {
+			pos++
 		}
-		return Record{
-			Mark:  strings.ToLower(strings.Replace(fields[0], ":", "", 1)),
-			Day:   fields[1],
-			Time:  fields[2],
-			Stamp: ts}
+		start := pos
+		for pos < len(line) && !isSpace(line[pos]) && line[pos] != '\r' && line[pos] != '\n' {
+			pos++
+		}
+		if start == pos {
+			return Record{}, -1
+		}
+		fields[i] = line[start:pos]
 	}
-	return Record{}
+	ts := int64(0)
+	if n, err := strconv.ParseInt(fields[3], 10, 64); err == nil {
+		ts = n
+	} else {
+		Debug("Bad integer in line %s: %s. Error; %s", line, fields[3], err)
+	}
+	return Record{
+		Mark:  strings.ToLower(strings.Replace(fields[0], ":", "", 1)),
+		Day:   fields[1],
+		Time:  fields[2],
+		Stamp: ts,
+		Note:  strings.TrimSpace(line[pos:]),
+	}, pos
 }
 
 // Open a file with records. The error names the records file.
@@ -185,43 +205,6 @@ func OpenCurrentMonthOutputFile(t time.Time) (*os.File, error) {
 	return os.OpenFile(monthPath(folder, t), os.O_RDWR|os.O_APPEND|os.O_CREATE, 0755)
 }
 
-func AppendLog(args Arguments, ew io.Writer) error {
-	_, tuples, err := ParseRecords(args, ew)
-	if err != nil {
-		return err
-	}
-
-	records, err := Open(args)
-	if err != nil {
-		return err
-	}
-	records.Close()
-	logPath := path.Join(path.Dir(records.Name()), path.Base(records.Name())) + ".log"
-
-	logFile, _ := OpenOutputFile(logPath)
-	logFile.WriteString(fmt.Sprintf("%s: describe activity...\n", tuples.Last().FormatDur()))
-	lines := fileAsArray(logFile)
-	for i := 3; i >= 1; i-- {
-		if len(lines) >= i {
-			fmt.Println(lines[len(lines)-i])
-		}
-	}
-
-	fmt.Fprintf(ew, "%s\n", logPath)
-	_ = RunEditor(logPath)
-	_ = exec.Command("reset").Run()
-	return nil
-}
-
-func fileAsArray(file *os.File) []string {
-	lines := make([]string, 0)
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-	}
-	return lines
-}
-
 func AddStamp(args Arguments, w io.Writer) (string, error) {
 	stampsFile, err := Open(args)
 	if err != nil {
@@ -248,9 +231,6 @@ func MarkSession(args Arguments, ew io.Writer) error {
 	writeStamp(stampsFile, args.Stamp, "out")
 	writeStamp(stampsFile, args.Stamp, "in")
 	stampsFile.Close()
-	if args.DoLog {
-		return AppendLog(args, ew)
-	}
 	return nil
 }
 
