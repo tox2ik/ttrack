@@ -2,14 +2,11 @@ package tui
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	tea "github.com/charmbracelet/bubbletea"
 
 	"genja.org/ttrack/model"
 	"genja.org/ttrack/ttio"
@@ -56,37 +53,19 @@ func recLine(mark string, t time.Time) string {
 	return fmt.Sprintf("%-4s %s %d\n", mark+":", t.Format("2006-01-02 15:04:05"), t.Unix())
 }
 
-func keyMsg(k string) tea.KeyMsg {
-	switch k {
-	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
-	case "alt+enter":
-		return tea.KeyMsg{Type: tea.KeyEnter, Alt: true}
-	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
-	case "up":
-		return tea.KeyMsg{Type: tea.KeyUp}
-	case "down":
-		return tea.KeyMsg{Type: tea.KeyDown}
-	case "ctrl+c":
-		return tea.KeyMsg{Type: tea.KeyCtrlC}
-	}
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
-}
-
-// press sends keys and returns the command of the last one.
-func (f *fixture) press(keys ...string) tea.Cmd {
-	var cmd tea.Cmd
+// press sends named keys and reports whether the last one quits.
+func (f *fixture) press(keys ...string) bool {
+	quit := false
 	for _, k := range keys {
-		_, cmd = f.m.Update(keyMsg(k))
+		quit = f.m.Update(Key{Name: k})
 	}
-	return cmd
+	return quit
 }
 
 // typeText sends text one rune at a time, as a terminal does.
 func (f *fixture) typeText(s string) {
 	for _, r := range s {
-		f.m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		f.m.Update(Key{Name: string(r)})
 	}
 }
 
@@ -103,22 +82,16 @@ func (f *fixture) log() string {
 	return string(b)
 }
 
+func (f *fixture) view() string { return stripANSI(f.m.View()) }
+
 func (f *fixture) wantView(subs ...string) {
 	f.t.Helper()
-	v := f.m.View()
+	v := f.view()
 	for _, s := range subs {
 		if !strings.Contains(v, s) {
 			f.t.Errorf("view lacks %q:\n%s", s, v)
 		}
 	}
-}
-
-func isQuit(cmd tea.Cmd) bool {
-	if cmd == nil {
-		return false
-	}
-	_, ok := cmd().(tea.QuitMsg)
-	return ok
 }
 
 func TestEmptyMonth(t *testing.T) {
@@ -216,6 +189,21 @@ func TestNoteEscCancels(t *testing.T) {
 	}
 }
 
+func TestNotePasteAndEditing(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.m.Update(Key{Paste: true, Text: "x"}) // ignored in the list
+	if f.m.mode != modeList {
+		t.Fatalf("a paste must not run commands")
+	}
+	f.press("l")
+	f.m.Update(Key{Paste: true, Text: "two\nlines"})
+	f.press("home", "delete", "ctrl+e", "backspace")
+	f.typeText("e")
+	if v := f.m.input.Value(); v != "wo linee" {
+		t.Errorf("input %q", v)
+	}
+}
+
 func TestNoteOnlyInSessionsView(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	f.press("v", "l")
@@ -247,15 +235,19 @@ func TestScrollKeepsCursorVisible(t *testing.T) {
 		s = append(s, "09:00-10:00")
 	}
 	f := setup(t, s...)
-	f.m.Update(tea.WindowSizeMsg{Width: 60, Height: 10})
+	f.m.Resize(60, 10)
 	f.wantView(">  2025-12-20")
 	f.press("g")
 	f.wantView(">  2025-12-01")
-	if strings.Contains(f.m.View(), "2025-12-20") {
-		t.Errorf("last row should be scrolled out:\n%s", f.m.View())
+	if strings.Contains(f.view(), "2025-12-20") {
+		t.Errorf("last row should be scrolled out:\n%s", f.view())
 	}
-	if n := strings.Count(f.m.View(), "\n") + 1; n > 10 {
+	if n := strings.Count(f.view(), "\n") + 1; n > 10 {
 		t.Errorf("view has %d lines for height 10", n)
+	}
+	f.press("pgdown")
+	if f.m.cursor == 0 {
+		t.Errorf("pgdown should move the cursor")
 	}
 }
 
@@ -274,7 +266,7 @@ func TestDeleteWrite(t *testing.T) {
 	f := setup(t, "09:00-10:00", "09:00-11:00")
 	f.press("d")
 	f.wantView(">x 2025-12-02")
-	if cmd := f.press("q"); isQuit(cmd) {
+	if f.press("q") {
 		t.Fatalf("q with unwritten deletions must ask first")
 	}
 	f.wantView("2 records marked for deletion")
@@ -283,7 +275,7 @@ func TestDeleteWrite(t *testing.T) {
 	if len(r) != 2 || !strings.Contains(r[0], "2025-12-01") || !strings.Contains(r[1], "2025-12-01") {
 		t.Fatalf("records after w: %q", r)
 	}
-	if !isQuit(f.press("q")) {
+	if !f.press("q") {
 		t.Errorf("q should quit when nothing is pending")
 	}
 }
@@ -299,7 +291,7 @@ func TestDeleteToggleAndDiscard(t *testing.T) {
 		t.Fatalf("marked %v", f.m.marked)
 	}
 	f.press("q")
-	if !isQuit(f.press("q")) {
+	if !f.press("q") {
 		t.Fatalf("second q should quit")
 	}
 	if len(f.records()) != 4 {
@@ -323,10 +315,14 @@ func TestStatusToggleAndQuit(t *testing.T) {
 	f.press("alt+enter")
 	f.wantView("(1.50h)")
 	f.press("c")
-	if strings.Contains(f.m.View(), "(1.50h)") {
+	if strings.Contains(f.view(), "(1.50h)") {
 		t.Errorf("c should hide the status area")
 	}
-	if !isQuit(f.press("ctrl+c")) {
+	f.press("ctrl+l")
+	if !f.m.clearScreen {
+		t.Errorf("ctrl+l should ask for a clear screen")
+	}
+	if !f.press("ctrl+c") {
 		t.Errorf("ctrl+c should quit")
 	}
 }
@@ -338,19 +334,23 @@ func TestStampErrorDoesNotPanic(t *testing.T) {
 	f.wantView("error: add dry not implemented")
 }
 
-func TestNotesShownFromLog(t *testing.T) {
+func TestNotesShownAndCut(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	s := f.m.stamps.Items[0]
-	if err := ttio.AppendNote(f.m.args, s, "a rather long note that does not fit"); err != nil {
+	if err := ttio.AppendNote(f.m.args, s, "a rather long note @with #tags that does not fit"); err != nil {
 		t.Fatal(err)
 	}
 	f.m.reload()
-	f.m.Update(tea.WindowSizeMsg{Width: 50, Height: 12})
+	f.m.Resize(50, 12)
 	f.wantView("1:30  a rather")
-	for _, l := range strings.Split(f.m.View(), "\n") {
+	for _, l := range strings.Split(f.view(), "\n") {
 		if w := len([]rune(l)); w > 50 {
 			t.Errorf("line wider than 50: %q", l)
 		}
+	}
+	f.m.Resize(120, 12)
+	if v := f.m.View(); !strings.Contains(v, sty(cyan, "@with")) || !strings.Contains(v, sty(magenta, "#tags")) {
+		t.Errorf("projects and tags should be coloured:\n%q", v)
 	}
 }
 
@@ -369,25 +369,28 @@ func TestRunWithoutTerminal(t *testing.T) {
 	}
 }
 
-// TestProgramReadsKeyBytes runs the real bubbletea loop on raw terminal
-// bytes (as a VT terminal sends them) instead of key messages.
-func TestProgramReadsKeyBytes(t *testing.T) {
-	f := setup(t, "09:00-10:30")
-	in := strings.NewReader("l" + "standup" + "\r" + "\x1b[A" + "j" + "q")
-	p := tea.NewProgram(f.m, tea.WithInput(in), tea.WithOutput(io.Discard))
-	done := make(chan error, 1)
-	go func() { _, err := p.Run(); done <- err }()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
+// TestKeyBytesDriveModel feeds raw terminal bytes, as a VT terminal sends
+// them, through the key reader into the model.
+func TestKeyBytesDriveModel(t *testing.T) {
+	f := setup(t, "09:00-10:30", "11:00-12:00")
+	var kr keyReader
+	quit := false
+	for _, chunk := range []string{"\x1b[A", "l", "standup ", "\x1b[200~@ops\n#daily\x1b[201~", "\r", "j", "q"} {
+		for _, k := range kr.feed([]byte(chunk), true) {
+			quit = f.m.Update(k)
 		}
-	case <-time.After(5 * time.Second):
-		p.Kill()
-		t.Fatal("program did not quit on q")
 	}
-	if !strings.Contains(f.log(), "(1.50h) standup") {
+	if !quit {
+		t.Errorf("q should quit")
+	}
+	if !strings.Contains(f.log(), "(1.50h) standup @ops #daily") {
 		t.Errorf("log %q", f.log())
+	}
+}
+
+func TestRender(t *testing.T) {
+	if got := render("a\nb"); got != "\x1b[Ha\x1b[K\r\nb\x1b[K\x1b[J" {
+		t.Errorf("render %q", got)
 	}
 }
 
@@ -395,10 +398,10 @@ func TestProgramReadsKeyBytes(t *testing.T) {
 func TestDumpView(t *testing.T) {
 	f := setup(t, "08:40-12:00", "09:15-11:30", "13:00-15:00", "10:00-12:30")
 	f.press("k", "k", "k", "l")
-	f.typeText("sprint planning")
+	f.typeText("sprint planning @acme #meeting")
 	f.press("enter", "j", "l")
-	f.typeText("invoice export review")
+	f.typeText("invoice export review @acme/invoices")
 	f.press("enter", "j", "d")
-	f.m.Update(tea.WindowSizeMsg{Width: 80, Height: 14})
-	t.Logf("\n%s", f.m.View())
+	f.m.Resize(80, 14)
+	t.Logf("\n%s", f.view())
 }

@@ -6,9 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-
 	"genja.org/ttrack/model"
 	"genja.org/ttrack/ttio"
 )
@@ -23,14 +20,14 @@ const (
 
 const maxStatus = 50
 
-// Model is the TUI state. It implements tea.Model.
+// Model is the TUI state: Update takes keys, View draws.
 type Model struct {
 	args model.Arguments // Stamp picks the month shown; never changed
 	now  func() time.Time
 
 	stamps model.Tuples
-	notes  map[int64]string            // in-stamp -> note
-	marked map[model.Record]bool       // records marked for deletion
+	notes  map[int64]string      // in-stamp -> note
+	marked map[model.Record]bool // records marked for deletion
 
 	pres   int // index into presentations
 	cursor int // selected row
@@ -39,12 +36,13 @@ type Model struct {
 	width, height int
 
 	mode    mode
-	input   textinput.Model
+	input   lineInput
 	noteFor model.Tuple
 
-	status     []string
-	showStatus bool
-	quitArmed  bool // q pressed once with unwritten deletions
+	status      []string
+	showStatus  bool
+	quitArmed   bool // q pressed once with unwritten deletions
+	clearScreen bool // ctrl+l: the loop clears the screen before the next draw
 }
 
 // New loads the month of args.Stamp (now when zero) with the cursor on the
@@ -55,13 +53,11 @@ func New(args model.Arguments) *Model {
 	}
 	args.Mark = ""
 	args.InStamp = ""
-	in := textinput.New()
-	in.CharLimit = 300
 	m := &Model{
 		args:       args,
 		now:        time.Now,
 		marked:     map[model.Record]bool{},
-		input:      in,
+		input:      lineInput{limit: 300},
 		showStatus: true,
 	}
 	m.reload()
@@ -70,7 +66,11 @@ func New(args model.Arguments) *Model {
 	return m
 }
 
-func (m *Model) Init() tea.Cmd { return nil }
+// Resize sets the window size; 0 means unknown (no scrolling, no cutting).
+func (m *Model) Resize(w, h int) {
+	m.width, m.height = w, h
+	m.clamp()
+}
 
 // reload reads the records and notes again.
 func (m *Model) reload() {

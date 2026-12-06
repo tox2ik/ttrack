@@ -1,11 +1,11 @@
 ## 1. TUI on golang.org/x/term
 
-- [ ] 1.1 `term.go`: raw mode, alternate screen, cursor hide/show, size; VT output on Windows
-- [ ] 1.2 `keys.go`: escape sequences, control keys, alt, runes and pastes to key names
-- [ ] 1.3 `input.go`: one-line editor with cursor movement and deletion keys
-- [ ] 1.4 Model, update, view and presentations ported from bubbletea; styles as plain ANSI
-- [ ] 1.5 Tests: key parser, input editor, and the tui-notes TUI tests driven with key names
-- [ ] 1.6 Drop bubbletea, bubbles, lipgloss from go.mod
+- [x] 1.1 `term.go`: raw mode, alternate screen, cursor hide/show, size; VT output on Windows
+- [x] 1.2 `keys.go`: escape sequences, control keys, alt, runes and pastes to key names
+- [x] 1.3 `input.go`: one-line editor with cursor movement and deletion keys
+- [x] 1.4 Model, update, view and presentations ported from bubbletea; styles as plain ANSI
+- [x] 1.5 Tests: key parser, input editor, and the tui-notes TUI tests driven with key names
+- [x] 1.6 Drop bubbletea, bubbles, lipgloss from go.mod
 
 ## 2. Notes on the stamp lines
 

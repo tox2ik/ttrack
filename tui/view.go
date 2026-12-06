@@ -4,9 +4,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
-
 	"genja.org/ttrack/ttio"
 )
 
@@ -14,13 +11,6 @@ const (
 	emptyText  = "no stamps yet - press enter to stamp in"
 	helpText   = "enter stamp  a at time  l note  d del  w write  s swap  v view  c status  q quit"
 	statusRows = 3
-)
-
-var (
-	styleCursor = lipgloss.NewStyle().Reverse(true)
-	styleMarked = lipgloss.NewStyle().Strikethrough(true).Faint(true)
-	styleDim    = lipgloss.NewStyle().Faint(true)
-	styleError  = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 )
 
 func (m *Model) statusLines() []string {
@@ -49,20 +39,17 @@ func (m *Model) listHeight() int {
 	return h
 }
 
-func (m *Model) fit(s string) string {
-	if m.width <= 0 {
-		return s
-	}
-	return ansi.Truncate(s, m.width, "~")
-}
+// fit cuts plain text to the window width.
+func (m *Model) fit(s string) string { return cut(s, m.width) }
 
+// View draws the whole screen as lines separated by "\n".
 func (m *Model) View() string {
 	var b strings.Builder
 	line := func(s string) { b.WriteString(s); b.WriteString("\n") }
 
 	p := presentations[m.pres]
 	month := strings.TrimSuffix(filepath.Base(ttio.LogPath(m.args)), ".log")
-	line(m.fit(styleDim.Render("tt " + month + " - " + p.name())))
+	line(sty(faint, m.fit("tt "+month+" - "+p.name())))
 
 	rs := p.rows(m)
 	if len(rs) == 0 {
@@ -79,21 +66,21 @@ func (m *Model) View() string {
 		line(m.fit(f))
 	}
 	if m.mode != modeList {
-		line(m.fit(m.input.View()))
+		line(m.input.view(m.width))
 	}
 	for _, s := range m.statusLines() {
 		s = m.fit(s)
 		if strings.HasPrefix(s, "error: ") {
-			s = styleError.Render(s)
+			s = sty(red, s)
 		}
 		line(s)
 	}
-	b.WriteString(m.fit(styleDim.Render(helpText)))
+	b.WriteString(sty(faint, m.fit(helpText)))
 	return b.String()
 }
 
 // renderRow is "> " for the cursor, "x " for marked rows, then the text and
-// the note, cut to the width.
+// the note (projects and tags coloured), cut to the width.
 func (m *Model) renderRow(r row, cursor bool) string {
 	marked := len(r.recs) > 0
 	for _, rec := range r.recs {
@@ -108,16 +95,21 @@ func (m *Model) renderRow(r row, cursor bool) string {
 	case marked:
 		prefix = " x"
 	}
-	s := prefix + " " + r.text
+	head := prefix + " " + r.text
+	plain := head
 	if r.note != "" {
-		s += "  " + r.note
+		plain += "  " + r.note
 	}
-	s = m.fit(s)
+	plain = m.fit(plain)
+	s := plain
+	if len(plain) > len(head) {
+		s = plain[:len(head)] + colorTags(plain[len(head):])
+	}
 	if marked {
-		s = styleMarked.Render(s)
+		s = sty(strike, sty(faint, s))
 	}
 	if cursor {
-		s = styleCursor.Render(s)
+		s = sty(reverse, s)
 	}
 	return s
 }

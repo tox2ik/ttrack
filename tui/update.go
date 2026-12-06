@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"genja.org/ttrack/model"
 	"genja.org/ttrack/ttio"
 )
@@ -15,49 +13,19 @@ const (
 	promptNote = "What was this for? "
 )
 
-func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		m.input.Width = m.width - len(promptNote) - 2
-		m.clamp()
-		return m, nil
-	case tea.KeyMsg:
-		if msg.Paste { // pasted text is never taken as commands
-			if m.mode == modeList {
-				return m, nil
-			}
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
-			return m, cmd
-		}
-		// Fast typing or a paste arrives as one message with several runes;
-		// handle them one by one so "l" + text opens the input first.
-		if msg.Type == tea.KeyRunes && len(msg.Runes) > 1 {
-			var cmds []tea.Cmd
-			for _, r := range msg.Runes {
-				one := msg
-				one.Runes = []rune{r}
-				_, cmd := m.Update(one)
-				cmds = append(cmds, cmd)
-			}
-			return m, tea.Sequence(cmds...)
-		}
-		if m.mode != modeList {
-			return m.updateInput(msg)
-		}
-		return m.updateList(msg)
-	}
+// Update handles one key and reports whether the TUI should quit.
+func (m *Model) Update(k Key) (quit bool) {
 	if m.mode != modeList {
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return m, cmd
+		return m.updateInput(k)
 	}
-	return m, nil
+	if k.Paste { // pasted text is never taken as commands
+		return false
+	}
+	return m.updateList(k)
 }
 
-func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m *Model) updateList(k Key) bool {
+	key := k.Name
 	if key != "q" && key != "ctrl+c" {
 		m.quitArmed = false
 	}
@@ -66,13 +34,17 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(m.marked) > 0 && !m.quitArmed {
 			m.quitArmed = true
 			m.statusf("%d records marked for deletion: w writes them, q again discards them", len(m.marked))
-			return m, nil
+			return false
 		}
-		return m, tea.Quit
+		return true
 	case "j", "down":
 		m.cursor++
 	case "k", "up":
 		m.cursor--
+	case "pgdown", "ctrl+d":
+		m.cursor += max(1, m.listHeight()-1)
+	case "pgup", "ctrl+u":
+		m.cursor -= max(1, m.listHeight()-1)
 	case "g", "home":
 		m.cursor = 0
 	case "G", "end":
@@ -82,9 +54,9 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.Stamp = m.now()
 		m.stamp(a)
 	case "a":
-		return m, m.ask(modeAt, promptAt, "")
+		m.ask(modeAt, promptAt, "")
 	case "l", "n":
-		return m, m.askNote()
+		m.askNote()
 	case "d":
 		m.toggleMark()
 	case "w":
@@ -98,48 +70,43 @@ func (m *Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "c":
 		m.showStatus = !m.showStatus
 	case "ctrl+l":
-		m.clamp()
-		return m, tea.ClearScreen
+		m.clearScreen = true
 	}
 	m.clamp()
-	return m, nil
+	return false
 }
 
-func (m *Model) updateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m *Model) updateInput(k Key) bool {
+	switch k.Name {
 	case "esc", "ctrl+c":
 		m.closeInput()
 		m.statusf("cancelled")
-		return m, nil
+		return false
 	case "enter":
 		if m.mode == modeAt {
 			m.submitAt()
 		} else {
 			m.submitNote()
 		}
-		return m, nil
+		return false
 	}
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(msg)
-	return m, cmd
+	m.input.handle(k)
+	return false
 }
 
-func (m *Model) ask(md mode, prompt, value string) tea.Cmd {
+func (m *Model) ask(md mode, prompt, value string) {
 	m.mode = md
-	m.input.Prompt = prompt
-	m.input.Placeholder = ""
+	m.input.prompt = prompt
+	m.input.placeholder = ""
 	if md == modeAt {
-		m.input.Placeholder = "hh:mm or yyyy-mm-dd hh:mm"
+		m.input.placeholder = "hh:mm, yyyy-mm-dd hh:mm or -10m"
 	}
 	m.input.SetValue(value)
-	m.input.CursorEnd()
 	m.clamp()
-	return m.input.Focus()
 }
 
 func (m *Model) closeInput() {
 	m.mode = modeList
-	m.input.Blur()
 	m.input.SetValue("")
 	m.clamp()
 }
@@ -172,18 +139,18 @@ func (m *Model) stamp(a model.Arguments) {
 	m.cursor = len(m.rows()) - 1
 }
 
-func (m *Model) askNote() tea.Cmd {
+func (m *Model) askNote() {
 	if _, ok := presentations[m.pres].(presSessions); !ok {
 		m.statusf("notes are made in the sessions view (v)")
-		return nil
+		return
 	}
 	r, ok := m.selected()
 	if !ok {
 		m.statusf("no session to note yet")
-		return nil
+		return
 	}
 	m.noteFor = m.stamps.Items[r.tuple]
-	return m.ask(modeNote, promptNote, m.notes[m.noteFor.In.Stamp])
+	m.ask(modeNote, promptNote, m.notes[m.noteFor.In.Stamp])
 }
 
 func (m *Model) submitNote() {
