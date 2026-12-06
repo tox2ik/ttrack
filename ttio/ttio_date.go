@@ -12,6 +12,9 @@ func ParseDate(in string) (time.Time, error) {
 	if t, e := parseGo(in); e == nil {
 		return t, nil
 	}
+	if t, ok := parseRelative(in, time.Now()); ok {
+		return t, nil
+	}
 	if t, e := parseGnuDate(in); e == nil {
 		return t, nil
 	}

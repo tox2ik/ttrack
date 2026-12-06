@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -38,7 +39,7 @@ func Die(e error) {
 }
 
 var tfn = 0
-var base = "/tmp/tt-stamps-test"
+var base = filepath.Join(os.TempDir(), "tt-stamps-test")
 
 // parallel tests need individual output files
 func TestStampFile() string {

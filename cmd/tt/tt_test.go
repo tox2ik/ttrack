@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,10 +25,9 @@ func TestMain(m *testing.M) {
 
 
 func TestCount(t *testing.T) {
-	_ = os.Remove("/tmp/tt-should-be-empty")
 	args := Arguments{
 		DoCount: true,
-		OutPath: "/tmp/tt-should-be-empty", // resolved automatically if not specified
+		OutPath: filepath.Join(t.TempDir(), "tt-should-be-empty"), // resolved automatically if not specified
 	}
 
 	_ = mainAct(args, ow)
