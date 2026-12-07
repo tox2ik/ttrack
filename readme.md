@@ -147,7 +147,8 @@ go-flags uses `/n` and `/date:value` on Windows.
 
 Signing out in a terminal then opens the TUI on that session and asks
 "What was this for?". Type the note and press enter: it is saved and tt
-exits. Esc leaves the TUI open to fix times first, `q` quits.
+exits. Esc saves and
+exits too. Ctrl+C closes the input and leaves the TUI open to fix times first.
 
 ### Notes, projects and tags
 
@@ -195,20 +196,37 @@ the note of the session it closed, like signing out.
 escape codes on golang.org/x/term, no TUI library, and needs a console: in
 MSYS2 mintty use ConPTY (`MSYS=enable_pcon`) or `winpty tt i`.
 
-| key             | does                                                   |
-|-----------------|--------------------------------------------------------|
-| `enter`         | stamp in or out now                                    |
-| `a`             | stamp at a typed time (`08:40`, `2025-12-03 08:40`, `-10m`) |
-| `l`, `n`        | note what the selected session was for (esc cancels)   |
-| `j`/`k`, arrows | move (`g`/`G` first/last, pgup/pgdown a page)          |
-| `d`, `w`        | mark for deletion (toggle), write the deletions        |
-| `s`             | swap in/out of a session on screen (not written)       |
-| `v`             | cycle sessions, hours per day, records                 |
-| `i`, alt+enter  | show the session in the status area                    |
-| `c`             | show/hide the status area                              |
-| `q`, ctrl+c     | quit (asks once when deletions are not written)        |
+The sessions view works like a sheet with three cells per row: date, in and
+out. Changes to cells are marked `*` and written with `:w` or on quit, with the
+unix stamp updated. Notes and cells are typed in their row.
 
-In the note input: arrows, home/end, ctrl+a/e, ctrl+u/k/w and pasting work.
+| key                      | does                                          |
+|--------------------------|-----------------------------------------------|
+| `h`/`l`, arrows, tab     | move between cells (`0`, `$` first, last)     |
+| `j`/`k`, `5j`, `gg`, `G` | move between rows                             |
+| ctrl+d/u, ctrl+f/b       | half a page, a page                           |
+| ctrl+a, ctrl+x           | add/subtract a day or a minute (`3` ctrl+a)   |
+| ctrl+shift+a/x, alt+a/x  | add/subtract a month or an hour               |
+| `enter`                  | type the cell (this is how to change a year)  |
+| `e`, `a`, `A`; `i`, `I`  | edit the note, cursor at its end; start       |
+| `cc`, `S`                | write the note anew                           |
+| `/`, `n`, `N`            | search; next, previous                        |
+| `o`, `O`                 | stamp now; at a typed time                    |
+| `dd`, `3dd`, `u`         | mark for deletion; undo a mark or cell change |
+| `w`, `:w`                | write                                         |
+| `q`, esc, `ZZ`, `:wq`    | write and quit                                |
+| `ZQ`, `:q!`, ctrl+c      | quit without writing                          |
+| `v`                      | cycle sessions, hours per day, records        |
+| `s`, `K`, `t`            | swap on screen; details; status area          |
+| `?`, F1                  | show or hide the help                         |
+
+`/` narrows the list while you type, over dates, times, unix stamps and notes.
+Up/down move between the matches and enter picks one; when one match is left it
+is picked at once. The whole list comes back with the match focused.
+
+Ctrl+shift is only seen on Windows with a local keyboard; elsewhere use alt.
+
+In the note input enter saves, esc saves and quits, ctrl+c cancels. Arrows, home/end, ctrl+a/e, ctrl+u/k/w and pasting work.
 Notes show after their session with `@projects` and `#tags` in colour.
 
 ### Count / per day

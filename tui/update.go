@@ -15,80 +15,53 @@ const (
 
 // Update handles one key and reports whether the TUI should quit.
 func (m *Model) Update(k Key) (quit bool) {
+	if k.Name == "f1" && !m.help {
+		m.help = true
+		return false
+	}
+	if m.help {
+		return m.helpKey(k)
+	}
+	if m.mode == modeSearch {
+		m.searchKey(k)
+		return false
+	}
 	if m.mode != modeList {
 		return m.updateInput(k)
 	}
 	if k.Paste { // pasted text is never taken as commands
 		return false
 	}
+	if m.swallowed(k) {
+		return false
+	}
 	return m.updateList(k)
-}
-
-func (m *Model) updateList(k Key) bool {
-	key := k.Name
-	if key != "q" && key != "ctrl+c" {
-		m.quitArmed = false
-	}
-	switch key {
-	case "q", "ctrl+c":
-		if len(m.marked) > 0 && !m.quitArmed {
-			m.quitArmed = true
-			m.statusf("%d records marked for deletion: w writes them, q again discards them", len(m.marked))
-			return false
-		}
-		return true
-	case "j", "down":
-		m.cursor++
-	case "k", "up":
-		m.cursor--
-	case "pgdown", "ctrl+d":
-		m.cursor += max(1, m.listHeight()-1)
-	case "pgup", "ctrl+u":
-		m.cursor -= max(1, m.listHeight()-1)
-	case "g", "home":
-		m.cursor = 0
-	case "G", "end":
-		m.cursor = len(m.rows()) - 1
-	case "enter":
-		a := m.args
-		a.Stamp = m.now()
-		m.stamp(a)
-	case "a":
-		m.ask(modeAt, promptAt, "")
-	case "l", "n":
-		m.askNote()
-	case "d":
-		m.toggleMark()
-	case "w":
-		m.writeDeletions()
-	case "s":
-		m.swap()
-	case "alt+enter", "i":
-		m.details()
-	case "v":
-		m.pres = (m.pres + 1) % len(presentations)
-	case "c":
-		m.showStatus = !m.showStatus
-	case "ctrl+l":
-		m.clearScreen = true
-	}
-	m.clamp()
-	return false
 }
 
 func (m *Model) updateInput(k Key) bool {
 	switch k.Name {
-	case "esc", "ctrl+c":
+	case "esc":
+		if m.mode == modeNote { // save the note and leave
+			return m.submitNote() && m.writeAndQuit()
+		}
+		fallthrough
+	case "ctrl+c":
 		m.closeInput()
 		m.quitOnNote = false
 		m.statusf("cancelled")
 		return false
 	case "enter":
-		if m.mode == modeAt {
+		switch m.mode {
+		case modeAt:
 			m.submitAt()
-			return false
+		case modeCell:
+			m.submitCell()
+		case modeCommand:
+			return m.submitCommand()
+		default:
+			return m.submitNote() && m.quitOnNote
 		}
-		return m.submitNote() && m.quitOnNote
+		return false
 	}
 	m.input.handle(k)
 	return false
@@ -150,7 +123,8 @@ func (m *Model) askNote() {
 		return
 	}
 	m.noteFor = m.stamps.Items[r.tuple]
-	m.ask(modeNote, promptNote, m.noteFor.Note())
+	m.ask(modeNote, "", m.noteFor.Note())
+	m.input.placeholder = strings.TrimSpace(promptNote)
 }
 
 // submitNote writes the note and reports whether it is saved (or was
@@ -176,32 +150,7 @@ func (m *Model) submitNote() bool {
 	return true
 }
 
-// toggleMark marks the records of the selected row for deletion, or unmarks
-// them when they are all marked already.
-func (m *Model) toggleMark() {
-	r, ok := m.selected()
-	if !ok || len(r.recs) == 0 {
-		m.statusf("nothing to delete here (sessions and records views)")
-		return
-	}
-	all := true
-	for _, rec := range r.recs {
-		all = all && m.marked[rec]
-	}
-	for _, rec := range r.recs {
-		if all {
-			delete(m.marked, rec)
-		} else {
-			m.marked[rec] = true
-		}
-	}
-}
-
 func (m *Model) writeDeletions() {
-	if len(m.marked) == 0 {
-		m.statusf("nothing marked for deletion (d)")
-		return
-	}
 	n := 0
 	for rec := range m.marked {
 		err := safe(func() error { return ttio.RemoveFileRecord(m.args, rec) })
@@ -212,6 +161,7 @@ func (m *Model) writeDeletions() {
 		delete(m.marked, rec)
 		n++
 	}
+	m.undo = nil
 	m.statusf("removed %d records", n)
 	m.reload()
 }

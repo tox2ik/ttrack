@@ -97,7 +97,7 @@ func (f *fixture) wantView(subs ...string) {
 func TestEmptyMonth(t *testing.T) {
 	f := setup(t)
 	f.wantView(emptyText, helpText)
-	f.press("j", "k", "k", "down", "up", "d", "w", "s", "l", "n", "alt+enter", "v", "v", "v")
+	f.press("j", "k", "k", "down", "up", "d", "d", "w", "s", "l", "n", "alt+enter", "v", "v", "v")
 	if f.m.cursor != 0 || f.m.mode != modeList {
 		t.Errorf("cursor %d mode %d", f.m.cursor, f.m.mode)
 	}
@@ -106,12 +106,12 @@ func TestEmptyMonth(t *testing.T) {
 
 func TestEnterStampsInAndOut(t *testing.T) {
 	f := setup(t)
-	f.press("enter")
+	f.press("o")
 	if r := f.records(); len(r) != 1 || !strings.HasPrefix(r[0], "in:  2025-12-05 08:30:00") {
 		t.Fatalf("after enter: %q", r)
 	}
 	f.wantView("2025-12-05   08:30 -  ... ")
-	f.press("enter")
+	f.press("o")
 	if r := f.records(); len(r) != 2 || !strings.HasPrefix(r[1], "out: 2025-12-05 09:00:00") {
 		t.Fatalf("after second enter: %q", r)
 	}
@@ -120,7 +120,7 @@ func TestEnterStampsInAndOut(t *testing.T) {
 
 func TestAtTime(t *testing.T) {
 	f := setup(t, "09:00-10:30")
-	f.press("a")
+	f.press("O")
 	if f.m.mode != modeAt {
 		t.Fatalf("a should ask for a time")
 	}
@@ -137,7 +137,7 @@ func TestAtTime(t *testing.T) {
 
 func TestAtTimeBadInputStaysOpen(t *testing.T) {
 	f := setup(t, "09:00-10:30")
-	f.press("a")
+	f.press("O")
 	f.typeText("zz")
 	f.press("enter")
 	if f.m.mode != modeAt {
@@ -152,11 +152,11 @@ func TestAtTimeBadInputStaysOpen(t *testing.T) {
 
 func TestNote(t *testing.T) {
 	f := setup(t, "09:00-10:30", "13:00-15:00")
-	f.press("k", "l")
+	f.press("k", "e")
 	if f.m.mode != modeNote || f.m.input.Value() != "" {
 		t.Fatalf("l should open an empty note input, mode %d value %q", f.m.mode, f.m.input.Value())
 	}
-	f.wantView(promptNote)
+	f.wantView("hat was this for?")
 	f.typeText("sprint planning")
 	if f.press("enter") {
 		t.Errorf("enter in a note opened with l must not quit")
@@ -169,7 +169,7 @@ func TestNote(t *testing.T) {
 	f.wantView(">  2025-12-01   09:00 - 10:30    1:30  sprint planning")
 
 	// re-edit: prefilled, replaced on the line
-	f.press("n")
+	f.press("a")
 	if f.m.input.Value() != "sprint planning" {
 		t.Errorf("note input should be prefilled, got %q", f.m.input.Value())
 	}
@@ -181,14 +181,32 @@ func TestNote(t *testing.T) {
 	}
 }
 
-func TestNoteEscCancels(t *testing.T) {
+func TestNoteCtrlCCancels(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	before := f.file()
-	f.press("l")
+	f.press("e")
 	f.typeText("x")
-	f.press("esc")
-	if f.file() != before || f.m.mode != modeList {
-		t.Errorf("esc must not write: %q", f.file())
+	if f.press("ctrl+c") || f.file() != before || f.m.mode != modeList {
+		t.Errorf("ctrl+c must not write or quit: %q", f.file())
+	}
+}
+
+func TestNoteEscSavesAndQuits(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	f.press("e")
+	f.typeText("x")
+	if !f.press("esc") {
+		t.Errorf("esc in the note input should quit")
+	}
+	if r := f.records(); !strings.HasSuffix(r[1], " x") {
+		t.Errorf("records %q", r)
+	}
+}
+
+func TestEscQuits(t *testing.T) {
+	f := setup(t, "09:00-10:30")
+	if !f.press("esc") {
+		t.Errorf("esc in the list should quit")
 	}
 }
 
@@ -209,17 +227,17 @@ func TestNewNoteAfterStampOut(t *testing.T) {
 	}
 }
 
-func TestNewNoteEscStaysOpen(t *testing.T) {
+func TestNewNoteCtrlCStaysOpen(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	f.m = NewNote(model.Arguments{Stamp: month}, f.m.stamps.Last())
-	f.press("esc")
+	f.press("ctrl+c")
 	if f.m.mode != modeList {
-		t.Fatalf("esc should close the input")
+		t.Fatalf("ctrl+c should close the input")
 	}
-	f.press("l")
+	f.press("e")
 	f.typeText("later")
 	if f.press("enter") {
-		t.Errorf("after esc, enter on a note must not quit any more")
+		t.Errorf("after ctrl+c, enter on a note must not quit any more")
 	}
 	if !f.press("q") {
 		t.Errorf("q quits")
@@ -252,7 +270,7 @@ func TestNotePasteAndEditing(t *testing.T) {
 	if f.m.mode != modeList {
 		t.Fatalf("a paste must not run commands")
 	}
-	f.press("l")
+	f.press("e")
 	f.m.Update(Key{Paste: true, Text: "two\nlines"})
 	f.press("home", "delete", "ctrl+e", "backspace")
 	f.typeText("e")
@@ -263,7 +281,7 @@ func TestNotePasteAndEditing(t *testing.T) {
 
 func TestNoteOnlyInSessionsView(t *testing.T) {
 	f := setup(t, "09:00-10:30")
-	f.press("v", "l")
+	f.press("v", "e")
 	if f.m.mode != modeList {
 		t.Errorf("l in per-day view must not open the input")
 	}
@@ -294,7 +312,7 @@ func TestScrollKeepsCursorVisible(t *testing.T) {
 	f := setup(t, s...)
 	f.m.Resize(60, 10)
 	f.wantView(">  2025-12-20")
-	f.press("g")
+	f.press("g", "g")
 	f.wantView(">  2025-12-01")
 	if strings.Contains(f.view(), "2025-12-20") {
 		t.Errorf("last row should be scrolled out:\n%s", f.view())
@@ -321,35 +339,29 @@ func TestViewCycles(t *testing.T) {
 
 func TestDeleteWrite(t *testing.T) {
 	f := setup(t, "09:00-10:00", "09:00-11:00")
-	f.press("d")
+	f.press("d", "d")
 	f.wantView(">x 2025-12-02")
-	if f.press("q") {
-		t.Fatalf("q with unwritten deletions must ask first")
+	if !f.press("q") {
+		t.Fatalf("q should write the deletions and quit")
 	}
-	f.wantView("2 records marked for deletion")
-	f.press("w")
 	r := f.records()
 	if len(r) != 2 || !strings.Contains(r[0], "2025-12-01") || !strings.Contains(r[1], "2025-12-01") {
 		t.Fatalf("records after w: %q", r)
-	}
-	if !f.press("q") {
-		t.Errorf("q should quit when nothing is pending")
 	}
 }
 
 func TestDeleteToggleAndDiscard(t *testing.T) {
 	f := setup(t, "09:00-10:00", "09:00-11:00")
-	f.press("d", "d")
+	f.press("d", "d", "u")
 	if len(f.m.marked) != 0 {
-		t.Errorf("second d should unmark")
+		t.Errorf("u should unmark")
 	}
-	f.press("v", "v", "d") // records view: only the last out-record
+	f.press("v", "v", "d", "d") // records view: only the last out-record
 	if len(f.m.marked) != 1 {
 		t.Fatalf("marked %v", f.m.marked)
 	}
-	f.press("q")
-	if !f.press("q") {
-		t.Fatalf("second q should quit")
+	if !f.press("ctrl+c") {
+		t.Fatalf("ctrl+c should quit")
 	}
 	if len(f.records()) != 4 {
 		t.Errorf("discarded deletions must not be written: %q", f.records())
@@ -371,7 +383,7 @@ func TestStatusToggleAndQuit(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	f.press("alt+enter")
 	f.wantView("(1.50h)")
-	f.press("c")
+	f.press("t")
 	if strings.Contains(f.view(), "(1.50h)") {
 		t.Errorf("c should hide the status area")
 	}
@@ -387,7 +399,7 @@ func TestStatusToggleAndQuit(t *testing.T) {
 func TestStampErrorDoesNotPanic(t *testing.T) {
 	f := setup(t, "09:00-10:30")
 	f.m.args.DoDry = true // AddStamp dies on dry runs
-	f.press("enter")
+	f.press("o")
 	f.wantView("error: add dry not implemented")
 }
 
@@ -432,7 +444,7 @@ func TestKeyBytesDriveModel(t *testing.T) {
 	f := setup(t, "09:00-10:30", "11:00-12:00")
 	var kr keyReader
 	quit := false
-	for _, chunk := range []string{"\x1b[A", "l", "standup ", "\x1b[200~@ops\n#daily\x1b[201~", "\r", "j", "q"} {
+	for _, chunk := range []string{"\x1b[A", "e", "standup ", "\x1b[200~@ops\n#daily\x1b[201~", "\r", "j", "q"} {
 		for _, k := range kr.feed([]byte(chunk), true) {
 			quit = f.m.Update(k)
 		}
@@ -458,7 +470,56 @@ func TestDumpView(t *testing.T) {
 	f.typeText("sprint planning @acme #meeting")
 	f.press("enter", "j", "l")
 	f.typeText("invoice export review @acme/invoices")
-	f.press("enter", "j", "d")
+	f.press("o", "j", "d", "d")
 	f.m.Resize(80, 14)
 	t.Logf("\n%s", f.view())
+}
+
+func TestVimCountsAndJumps(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00", "09:00-13:00")
+	for _, c := range []struct {
+		keys []string
+		want int
+	}{
+		{[]string{"g", "g"}, 0},
+		{[]string{"2", "j"}, 2},
+		{[]string{"G"}, 3},
+		{[]string{"2", "G"}, 1},
+		{[]string{":", "3", "enter"}, 2},
+		{[]string{"2", "esc", "k"}, 1},
+	} {
+		if f.press(c.keys...) || f.m.cursor != c.want {
+			t.Errorf("%q: cursor %d, want %d", c.keys, f.m.cursor, c.want)
+		}
+	}
+}
+
+func TestVimSearch(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00")
+	f.press("g", "g", "c", "c")
+	f.typeText("fix #debug")
+	f.press("enter", "G", "/")
+	f.typeText("#DEBUG")
+	f.press("enter")
+	if f.m.cursor != 0 {
+		t.Errorf("search should wrap to the first row, cursor %d", f.m.cursor)
+	}
+	f.press("i")
+	if f.m.mode != modeNote || f.m.input.pos != 0 {
+		t.Errorf("i: mode %d pos %d", f.m.mode, f.m.input.pos)
+	}
+}
+
+func TestVimDeleteCountAndQuit(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00")
+	f.press("g", "g", "2", "d", "d")
+	if len(f.m.marked) != 4 {
+		t.Fatalf("2dd marked %d records", len(f.m.marked))
+	}
+	if !f.press("Z", "Q") || len(f.records()) != 6 {
+		t.Errorf("ZQ must quit without writing: %q", f.records())
+	}
+	if !f.press(":", "w", "q", "enter") || len(f.records()) != 2 {
+		t.Errorf(":wq must write and quit: %q", f.records())
+	}
 }

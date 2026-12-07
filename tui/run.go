@@ -33,7 +33,8 @@ func Run(args model.Arguments) error {
 }
 
 // RunNote opens the TUI on session t with the note input open, prefilled
-// with its note. Enter saves and quits; Esc leaves the TUI open.
+// with its note. Enter and Esc save and quit;
+// Ctrl+C drops the text and leaves the TUI open.
 func RunNote(args model.Arguments, t model.Tuple) error {
 	if !IsTerminal() {
 		return ErrNoTerminal
@@ -88,6 +89,9 @@ func loop(m *Model, in, out *os.File) error {
 		select {
 		case ks := <-keys:
 			for _, k := range ks {
+				if (k.Name == "ctrl+a" || k.Name == "ctrl+x") && shiftHeld() {
+					k.Name = "ctrl+shift+" + k.Name[len("ctrl+"):]
+				}
 				if m.Update(k) {
 					return nil
 				}

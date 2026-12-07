@@ -23,7 +23,7 @@ const (
 var csiNames = map[string]string{
 	"A": "up", "B": "down", "C": "right", "D": "left", "H": "home", "F": "end",
 	"1~": "home", "7~": "home", "4~": "end", "8~": "end",
-	"2~": "insert", "3~": "delete", "5~": "pgup", "6~": "pgdown", "Z": "shift+tab",
+	"11~": "f1", "P": "f1", "2~": "insert", "3~": "delete", "5~": "pgup", "6~": "pgdown", "Z": "shift+tab",
 }
 
 // keyReader turns terminal bytes into keys. Bytes that end in the middle of

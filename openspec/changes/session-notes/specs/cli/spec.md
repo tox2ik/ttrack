@@ -5,8 +5,8 @@
 When `tt`, `tt out` or `tt mark` closes a session, and stdin and stdout are a
 terminal, and neither `-m` nor `-N` nor `-n` is given, tt SHALL open the TUI
 with the cursor on the closed session and the note input open, prefilled with
-the session's current note. Enter SHALL save the note and quit. Esc SHALL close
-the input and keep the TUI open.
+the session's current note. Enter and Esc SHALL save the note and quit. Ctrl+C SHALL
+close the input and keep the TUI open.
 
 #### Scenario: Noting after a stamp-out
 

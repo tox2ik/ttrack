@@ -38,6 +38,7 @@ func validRecs(rr ...model.Record) []model.Record {
 	var out []model.Record
 	for _, r := range rr {
 		if r.IsValid() {
+			r.Note = "" // identity only, so a mark outlives a new note
 			out = append(out, r)
 		}
 	}
@@ -46,9 +47,10 @@ func validRecs(rr ...model.Record) []model.Record {
 
 func (presSessions) rows(m *Model) []row {
 	rs := make([]row, 0, len(m.stamps.Items))
+	shown := m.shown()
 	for i, t := range m.stamps.Items {
 		rs = append(rs, row{
-			text:  strings.TrimSuffix(t.FormatHuman(), "\n"),
+			text:  strings.TrimSuffix(shown.Items[i].FormatHuman(), "\n"),
 			note:  t.Note(),
 			recs:  validRecs(t.In, t.Out),
 			tuple: i,
@@ -59,13 +61,13 @@ func (presSessions) rows(m *Model) []row {
 
 func (presSessions) footer(m *Model) []string {
 	return []string{
-		fmt.Sprintf("%19s   total: %s", " ", m.stamps.HoursH()),
-		fmt.Sprintf("%19s average: %s", " ", m.stamps.HoursAverageH()),
+		fmt.Sprintf("%19s   total: %s", " ", m.shown().HoursH()),
+		fmt.Sprintf("%19s average: %s", " ", m.shown().HoursAverageH()),
 	}
 }
 
 func (presPerDay) rows(m *Model) []row {
-	days, secs := m.stamps.SecondsPerDay()
+	days, secs := m.shown().SecondsPerDay()
 	rs := make([]row, 0, len(days))
 	for _, d := range days {
 		rs = append(rs, row{text: fmt.Sprintf("%10s %5.2f", d, float32(secs[d])/3600), tuple: -1})
@@ -74,13 +76,13 @@ func (presPerDay) rows(m *Model) []row {
 }
 
 func (presPerDay) footer(m *Model) []string {
-	days, _ := m.stamps.SecondsPerDay()
+	days, _ := m.shown().SecondsPerDay()
 	avg := float32(0)
 	if len(days) > 0 {
-		avg = m.stamps.Hours() / float32(len(days))
+		avg = m.shown().Hours() / float32(len(days))
 	}
 	return []string{
-		fmt.Sprintf("    total: %5.2f", m.stamps.Hours()),
+		fmt.Sprintf("    total: %5.2f", m.shown().Hours()),
 		fmt.Sprintf("  average: %5.2f", avg),
 	}
 }
@@ -90,8 +92,8 @@ func (presRecords) rows(m *Model) []row {
 	for i, t := range m.stamps.Items {
 		for _, r := range validRecs(t.In, t.Out) {
 			rs = append(rs, row{
-				text:  strings.TrimSuffix(r.FormatText(), "\n"),
-				recs:  []model.Record{r},
+				text:  strings.TrimSuffix(m.edited(r).FormatText(), "\n"),
+				recs:  validRecs(r),
 				tuple: i,
 			})
 		}

@@ -13,9 +13,12 @@ import (
 type mode int
 
 const (
-	modeList mode = iota
-	modeAt        // asking for a date-time to stamp at
-	modeNote      // asking for the note of a session
+	modeList    mode = iota
+	modeAt           // asking for a date-time to stamp at
+	modeNote         // asking for the note of a session
+	modeSearch       // "/"
+	modeCommand      // ":"
+	modeCell         // typing a date or time in its cell
 )
 
 const maxStatus = 50
@@ -25,8 +28,21 @@ type Model struct {
 	args model.Arguments // Stamp picks the month shown; never changed
 	now  func() time.Time
 
-	stamps model.Tuples
-	marked map[model.Record]bool // records marked for deletion
+	stamps  model.Tuples
+	marked  map[model.Record]bool // records marked for deletion
+	undo    []func()              // takes back one dd or cell change, for u
+	edits   map[recID]ttio.Retime // unwritten time changes
+	col     int                   // highlighted cell: colDate, colIn, colOut
+	cellFor int                   // session of the cell being typed
+
+	count   int    // typed before a command, 0 when none
+	pending string // first key of gg, dd, cc, ZZ, ZQ
+	search  string // last "/" text, for n and N
+
+	searchFrom int    // cursor before "/", for esc
+	typeahead  []rune // rest of the word after an early pick
+	swallow    bool
+	help       bool // "?" or F1
 
 	pres   int // index into presentations
 	cursor int // selected row
@@ -41,7 +57,6 @@ type Model struct {
 
 	status      []string
 	showStatus  bool
-	quitArmed   bool // q pressed once with unwritten deletions
 	clearScreen bool // ctrl+l: the loop clears the screen before the next draw
 }
 
@@ -57,6 +72,7 @@ func New(args model.Arguments) *Model {
 		args:       args,
 		now:        time.Now,
 		marked:     map[model.Record]bool{},
+		edits:      map[recID]ttio.Retime{},
 		input:      lineInput{limit: 300},
 		showStatus: true,
 	}
@@ -105,8 +121,6 @@ func (m *Model) reload() {
 	}
 	m.clamp()
 }
-
-func (m *Model) rows() []row { return presentations[m.pres].rows(m) }
 
 // clamp keeps the cursor on a row (0 when there are none) and in the window.
 func (m *Model) clamp() {
