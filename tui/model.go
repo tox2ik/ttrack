@@ -37,7 +37,12 @@ type Model struct {
 
 	count   int    // typed before a command, 0 when none
 	pending string // first key of gg, dd, cc, ZZ, ZQ
-	search  string // last "/" text, for n and N
+
+	// repeat does the last delete or append again, for "."; count is the typed
+	// one, 0 when none
+	repeat    func(count int)
+	appending bool   // the note input was opened at its end (e a A)
+	search    string // last "/" text, for n and N
 
 	searchFrom int    // cursor before "/", for esc
 	typeahead  []rune // rest of the word after an early pick

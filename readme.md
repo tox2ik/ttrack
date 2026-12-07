@@ -212,9 +212,11 @@ unix stamp updated. Notes and cells are typed in their row.
 | `cc`, `S`                | write the note anew                           |
 | `/`, `n`, `N`            | search; next, previous                        |
 | `o`, `O`                 | stamp now; at a typed time                    |
-| `dd`, `3dd`, `u`         | mark for deletion; undo a mark or cell change |
+| `dd`, `D`, del, `3dd`    | mark for deletion and move down               |
+| `.`                      | repeat the last delete or appended note text  |
+| `u`                      | undo a mark or cell change                    |
 | `w`, `:w`                | write                                         |
-| `q`, esc, `ZZ`, `:wq`    | write and quit                                |
+| `q`, esc, `ZZ`, `:wq`, `:g`, `:JJ` | write and quit                      |
 | `ZQ`, `:q!`, ctrl+c      | quit without writing                          |
 | `v`                      | cycle sessions, hours per day, records        |
 | `s`, `K`, `t`            | swap on screen; details; status area          |

@@ -33,9 +33,15 @@ with `@projects` and `#tags` in colour, cut to the window width.
 
 ### Requirement: Vim-like keys
 
-The list SHALL take counts, `j` `k` `gg` `G` and ctrl+d/u/f/b to move, `dd` to
-mark and `u` to undo, `o` and `O` to stamp, and `ZZ` `ZQ` `:w` `:q` `:q!` `:wq`
-`:x` to write and quit.
+The list SHALL take counts, `j` `k` `gg` `G` and ctrl+d/u/f/b to move, `dd`,
+`D` or Delete to mark and move down, `u` to undo, `o` and `O` to stamp, and `ZZ`
+`ZQ` `:w` `:q` `:q!` `:wq` `:x` to write and quit. `.` SHALL repeat the last
+delete, or add the text last appended to a note to the note on the cursor row.
+
+#### Scenario: Repeating an appended tag
+
+- **WHEN** the user presses `A`, types ` #debug`, Enter, `k` and `.`
+- **THEN** the note of the session above also ends with ` #debug`
 
 #### Scenario: Deleting two sessions
 

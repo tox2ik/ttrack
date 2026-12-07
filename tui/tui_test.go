@@ -510,6 +510,47 @@ func TestVimSearch(t *testing.T) {
 	}
 }
 
+func TestDeleteKeysAndRepeat(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00", "09:00-13:00")
+	f.press("g", "g", ".")
+	if len(f.m.marked) != 0 {
+		t.Fatalf(". without a delete marked %v", f.m.marked)
+	}
+	for i, k := range []string{"D", "delete", "."} {
+		f.press(k)
+		if len(f.m.marked) != 2*(i+1) || f.m.cursor != i+1 {
+			t.Fatalf("%s: marked %d records, cursor %d", k, len(f.m.marked), f.m.cursor)
+		}
+	}
+	f.press("u")
+	if len(f.m.marked) != 4 || f.m.cursor != 2 {
+		t.Errorf("u: marked %d records, cursor %d", len(f.m.marked), f.m.cursor)
+	}
+}
+
+func TestRepeatAppendedNote(t *testing.T) {
+	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00")
+	f.press("g", "g", "A")
+	f.typeText("review")
+	f.press("enter", "G", "A")
+	f.typeText("fix")
+	f.press("enter", "A")
+	f.typeText(" #debug @tt")
+	f.press("enter", "k", ".", "k", ".")
+	var got []string
+	for _, s := range f.m.stamps.Items {
+		got = append(got, s.Note())
+	}
+	want := []string{"review #debug @tt", "#debug @tt", "fix #debug @tt"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("notes %q, want %q", got, want)
+	}
+	f.press("c", "c")
+	f.typeText("new")
+	f.press("enter", ".")
+	f.wantView("nothing to repeat")
+}
+
 func TestVimDeleteCountAndQuit(t *testing.T) {
 	f := setup(t, "09:00-10:00", "09:00-11:00", "09:00-12:00")
 	f.press("g", "g", "2", "d", "d")

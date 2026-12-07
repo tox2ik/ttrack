@@ -123,16 +123,46 @@ func (m *Model) askNote() {
 		return
 	}
 	m.noteFor = m.stamps.Items[r.tuple]
+	m.appending = false
 	m.ask(modeNote, "", m.noteFor.Note())
 	m.input.placeholder = strings.TrimSpace(promptNote)
 }
 
-// submitNote writes the note and reports whether it is saved (or was
-// already the note), false on an error.
+// submitNote saves the typed note and remembers appended text for ".".
 func (m *Model) submitNote() bool {
 	text := ttio.CleanNote(m.input.Value())
 	t := m.noteFor
 	m.closeInput()
+	old := t.Note()
+	if !m.saveNote(t, text) {
+		return false
+	}
+	switch {
+	case text == old:
+	case m.appending && strings.HasPrefix(text, old):
+		add := text[len(old):] // as typed, with its leading space
+		if old == "" {
+			add = " " + add
+		}
+		m.repeat = func(int) { m.appendNote(add) }
+	default: // another kind of change: nothing to repeat
+		m.repeat = nil
+	}
+	return true
+}
+
+// appendNote adds text to the note of the selected session.
+func (m *Model) appendNote(add string) {
+	if m.askNote(); m.mode != modeNote {
+		return
+	}
+	m.closeInput()
+	m.saveNote(m.noteFor, ttio.CleanNote(m.noteFor.Note()+add))
+}
+
+// saveNote writes the note and reports whether it is saved (or was already
+// the note), false on an error.
+func (m *Model) saveNote(t model.Tuple, text string) bool {
 	if text == t.Note() && (t.Out.Note == text || !t.Out.IsValid()) {
 		m.statusf("note unchanged")
 		return true
