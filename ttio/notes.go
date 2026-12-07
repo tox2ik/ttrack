@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	. "genja.org/ttrack/model"
+	. "github.com/tox2ik/ttrack/model"
 )
 
 // RecordsPath is the records file of args: OutPath, or the month file of

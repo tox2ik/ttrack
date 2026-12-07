@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"genja.org/ttrack/model"
-	"genja.org/ttrack/ttio"
+	"github.com/tox2ik/ttrack/model"
+	"github.com/tox2ik/ttrack/ttio"
 )
 
 type mode int

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"genja.org/ttrack/model"
+	"github.com/tox2ik/ttrack/model"
 )
 
 func noteArgs(t *testing.T) model.Arguments {

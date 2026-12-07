@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"genja.org/ttrack/model"
-	"genja.org/ttrack/ttio"
+	"github.com/tox2ik/ttrack/model"
+	"github.com/tox2ik/ttrack/ttio"
 )
 
 // month is the month every test works in.

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	. "genja.org/ttrack/glue"
-	. "genja.org/ttrack/model"
+	. "github.com/tox2ik/ttrack/glue"
+	. "github.com/tox2ik/ttrack/model"
 )
 
 func ParseRecords(args Arguments, ew io.Writer) ([]Record, Tuples, error) {

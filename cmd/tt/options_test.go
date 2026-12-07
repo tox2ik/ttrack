@@ -7,7 +7,7 @@ import (
 
 	"github.com/jessevdk/go-flags"
 
-	"genja.org/ttrack/model"
+	"github.com/tox2ik/ttrack/model"
 )
 
 const posixHint = "build and test with -tags forceposix (GOFLAGS=-tags=forceposix, set in the Makefile)"

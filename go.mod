@@ -1,4 +1,4 @@
-module genja.org/ttrack
+module github.com/tox2ik/ttrack
 
 go 1.23.0
 

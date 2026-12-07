@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"genja.org/ttrack/model"
+	"github.com/tox2ik/ttrack/model"
 )
 
 // row is one selectable line of a presentation.

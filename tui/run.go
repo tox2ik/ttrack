@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"genja.org/ttrack/model"
+	"github.com/tox2ik/ttrack/model"
 )
 
 // ErrNoTerminal is returned by Run when stdin or stdout is not a console.

@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"genja.org/ttrack/glue"
-	"genja.org/ttrack/model"
+	"github.com/tox2ik/ttrack/glue"
+	"github.com/tox2ik/ttrack/model"
 )
 
 var out *os.File

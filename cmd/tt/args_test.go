@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"genja.org/ttrack/model"
+	"github.com/tox2ik/ttrack/model"
 )
 
 type dateTestInput struct {

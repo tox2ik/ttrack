@@ -43,14 +43,16 @@ Put `tt.exe` in a folder on your PATH. To check a download, compare it with
 Needs Go 1.23 or newer. Use the `forceposix` tag, without it go-flags takes
 `/n` and `/date:value` options on Windows:
 
+    $ go install -tags=forceposix github.com/tox2ik/ttrack/cmd/tt@latest
+
+or from a clone:
+
     $ git clone https://github.com/tox2ik/ttrack
     $ cd ttrack
     $ go install -tags=forceposix ./cmd/tt     # installs to $(go env GOPATH)/bin
 
 or `make install` (builds with the version from `git describe` and copies `tt`
 to `~/.local/bin`; `make help` lists the rest).
-`go install genja.org/ttrack/cmd/tt@latest` does not work: the module path is
-not served from that domain.
 
 ### Where the records go
 

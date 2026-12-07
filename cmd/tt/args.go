@@ -8,8 +8,8 @@ import (
 
 	"github.com/jessevdk/go-flags"
 
-	. "genja.org/ttrack/model"
-	"genja.org/ttrack/ttio"
+	. "github.com/tox2ik/ttrack/model"
+	"github.com/tox2ik/ttrack/ttio"
 )
 
 // newParser builds the option parser. Build with -tags forceposix so the

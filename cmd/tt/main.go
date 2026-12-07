@@ -7,9 +7,9 @@ import (
 	"os/exec"
 	"strings"
 
-	. "genja.org/ttrack/model"
-	"genja.org/ttrack/ttio"
-	"genja.org/ttrack/tui"
+	. "github.com/tox2ik/ttrack/model"
+	"github.com/tox2ik/ttrack/ttio"
+	"github.com/tox2ik/ttrack/tui"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".

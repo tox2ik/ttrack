@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"genja.org/ttrack/ttio"
+	"github.com/tox2ik/ttrack/ttio"
 )
 
 const (
